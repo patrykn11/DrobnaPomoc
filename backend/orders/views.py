@@ -1,8 +1,21 @@
-from rest_framework.generics import ListAPIView
+from django.db.models import Count, Q
+from rest_framework import status
+from rest_framework.generics import ListAPIView, RetrieveAPIView
+from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+from rest_framework.views import APIView
 
-from .models import ServiceCategory
-from .serializers import ServiceCategorySerializer
+from offers.models import Offer
+
+from . import services
+from .models import Order, ServiceCategory
+from .serializers import (
+    OrderCreateSerializer,
+    OrderDetailSerializer,
+    OrderListSerializer,
+    ServiceCategorySerializer,
+)
 
 
 class ServiceCategoryListView(ListAPIView):
@@ -11,3 +24,45 @@ class ServiceCategoryListView(ListAPIView):
 
     def get_queryset(self):
         return ServiceCategory.objects.filter(is_active=True)
+
+
+class OrderListCreateView(APIView):
+    # TODO: uprawnienia ról (zleceniodawca / konsultant)
+    permission_classes = [IsAuthenticated]
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
+
+    def get(self, request):
+        orders = (
+            Order.objects.filter(created_by=request.user)
+            .select_related("category")
+            .annotate(
+                offers_count=Count(
+                    "offers",
+                    filter=~Q(offers__status=Offer.Status.WITHDRAWN),
+                )
+            )
+            .order_by("-created_at")
+        )
+        return Response(OrderListSerializer(orders, many=True).data)
+
+    def post(self, request):
+        serializer = OrderCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        order = services.create_order(user=request.user, **serializer.validated_data)
+        return Response(
+            OrderDetailSerializer(order, context={"request": request}).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class OrderDetailView(RetrieveAPIView):
+    # TODO: uprawnienia ról; konsultant też powinien widzieć zlecenie (WU-27)
+    permission_classes = [IsAuthenticated]
+    serializer_class = OrderDetailSerializer
+
+    def get_queryset(self):
+        # Cudze zlecenie zwraca 404, żeby nie ujawniać jego istnienia ani adresu
+        user = self.request.user
+        return Order.objects.filter(
+            Q(created_by=user) | Q(contractor=user)
+        ).select_related("category", "contractor")
