@@ -1,0 +1,490 @@
+from datetime import date, timedelta
+from decimal import Decimal
+
+from django.contrib.auth import get_user_model
+from django.urls import reverse
+from django.utils import timezone
+from rest_framework import status
+from rest_framework.test import APITestCase
+
+from orders.models import Order, ServiceCategory
+
+from . import services
+from .models import Offer, Visit
+
+User = get_user_model()
+
+ADDRESS_FIELDS = (
+    "street",
+    "building_number",
+    "apartment_number",
+    "postal_code",
+    "recipient_name",
+    "recipient_phone",
+    "photo",
+)
+
+
+class OffersApiTestCase(APITestCase):
+    def setUp(self):
+        self.client_user = self.make_user("klient")
+        self.contractor = self.make_user("wykonawca")
+        self.other_contractor = self.make_user("wykonawca2")
+        self.stranger = self.make_user("obcy")
+        self.category = ServiceCategory.objects.get(name="Hydraulika")
+        self.order = self.make_order()
+
+    def make_user(self, username):
+        return User.objects.create_user(
+            username=username,
+            email=f"{username}@example.com",
+            password="haslo123",
+            first_name=username.capitalize(),
+            last_name="Testowy",
+        )
+
+    def make_order(self, **overrides):
+        data = {
+            "created_by": self.client_user,
+            "category": self.category,
+            "description": "Cieknący kran w kuchni",
+            "requested_date": date(2026, 12, 10),
+            "street": "Puławska",
+            "building_number": "15",
+            "apartment_number": "4",
+            "postal_code": "02-515",
+            "city": "Warszawa",
+        }
+        data.update(overrides)
+        return Order.objects.create(**data)
+
+    def make_offer(self, contractor=None, order=None, **overrides):
+        data = {
+            "order": order or self.order,
+            "contractor": contractor or self.contractor,
+            "price": Decimal("150.00"),
+            "proposed_date": date(2026, 12, 10),
+        }
+        data.update(overrides)
+        return Offer.objects.create(**data)
+
+    def offer_payload(self, **overrides):
+        data = {
+            "price": "150.00",
+            "proposed_date": (timezone.localdate() + timedelta(days=3)).isoformat(),
+            "comment": "Mogę przyjechać rano",
+        }
+        data.update(overrides)
+        return data
+
+
+class OpenOrdersApiTests(OffersApiTestCase):
+    url = reverse("open-orders")
+
+    def test_requires_authentication(self):
+        response = self.client.get(self.url)
+
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_lists_only_awaiting_offers_without_address(self):
+        self.make_order(status=Order.Status.ASSIGNED)
+        self.make_order(status=Order.Status.CANCELLED)
+        self.client.force_authenticate(self.contractor)
+
+        response = self.client.get(self.url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual([item["id"] for item in response.data], [self.order.id])
+        item = response.data[0]
+        self.assertEqual(item["city"], "Warszawa")
+        self.assertEqual(item["category_name"], "Hydraulika")
+        for field in ADDRESS_FIELDS:
+            self.assertNotIn(field, item)
+        self.assertNotIn("Puławska", str(response.content, "utf-8"))
+
+    def test_excludes_own_orders(self):
+        self.client.force_authenticate(self.client_user)
+
+        response = self.client.get(self.url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data, [])
+
+    def test_excludes_orders_with_my_active_offer(self):
+        offer = self.make_offer()
+        self.client.force_authenticate(self.contractor)
+
+        self.assertEqual(self.client.get(self.url).data, [])
+
+        offer.status = Offer.Status.WITHDRAWN
+        offer.save(update_fields=["status"])
+        response = self.client.get(self.url)
+
+        self.assertEqual([item["id"] for item in response.data], [self.order.id])
+
+    def test_other_contractors_offer_does_not_hide_order(self):
+        self.make_offer(contractor=self.other_contractor)
+        self.client.force_authenticate(self.contractor)
+
+        response = self.client.get(self.url)
+
+        self.assertEqual([item["id"] for item in response.data], [self.order.id])
+
+
+class MyOffersApiTests(OffersApiTestCase):
+    url = reverse("my-offers")
+
+    def test_contractor_gets_own_offers_and_visit_id_after_acceptance(self):
+        offer = self.make_offer()
+        self.make_offer(contractor=self.other_contractor)
+        self.client.force_authenticate(self.contractor)
+
+        before = self.client.get(self.url)
+
+        self.assertEqual(before.status_code, status.HTTP_200_OK)
+        self.assertEqual([item["id"] for item in before.data], [offer.id])
+        self.assertIsNone(before.data[0]["visit_id"])
+        self.assertEqual(before.data[0]["order_city"], "Warszawa")
+        self.assertEqual(before.data[0]["order_category_name"], "Hydraulika")
+        for field in ADDRESS_FIELDS:
+            self.assertNotIn(field, before.data[0])
+
+        visit = services.accept_offer(
+            offer_id=offer.id,
+            user=self.client_user,
+            payment_method=Order.PaymentMethod.CASH,
+        )
+        after = self.client.get(self.url)
+
+        self.assertEqual(after.data[0]["status"], Offer.Status.ACCEPTED)
+        self.assertEqual(after.data[0]["visit_id"], visit.id)
+        visit_response = self.client.get(
+            reverse("visit-detail", args=[after.data[0]["visit_id"]])
+        )
+        self.assertEqual(visit_response.status_code, status.HTTP_200_OK)
+
+    def test_cancelled_visit_is_not_reported(self):
+        offer = self.make_offer()
+        visit = services.accept_offer(
+            offer_id=offer.id,
+            user=self.client_user,
+            payment_method=Order.PaymentMethod.CASH,
+        )
+        visit.status = Visit.Status.CANCELLED
+        visit.cancel_reason = "Zmiana terminu"
+        visit.save(update_fields=["status", "cancel_reason"])
+        self.client.force_authenticate(self.contractor)
+
+        response = self.client.get(self.url)
+
+        self.assertIsNone(response.data[0]["visit_id"])
+
+    def test_requires_authentication(self):
+        response = self.client.get(self.url)
+
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+
+class SubmitOfferApiTests(OffersApiTestCase):
+    def url(self, order=None):
+        return reverse("order-offers", args=[(order or self.order).id])
+
+    def test_contractor_submits_offer(self):
+        self.client.force_authenticate(self.contractor)
+
+        response = self.client.post(self.url(), self.offer_payload())
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(response.data["status"], Offer.Status.SUBMITTED)
+        self.assertEqual(response.data["contractor"], self.contractor.id)
+        self.assertEqual(Offer.objects.filter(order=self.order).count(), 1)
+
+    def test_second_active_offer_of_same_contractor_is_rejected(self):
+        self.make_offer()
+        self.client.force_authenticate(self.contractor)
+
+        response = self.client.post(self.url(), self.offer_payload())
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(Offer.objects.filter(order=self.order).count(), 1)
+
+    def test_new_offer_allowed_after_withdrawal(self):
+        self.make_offer(status=Offer.Status.WITHDRAWN)
+        self.client.force_authenticate(self.contractor)
+
+        response = self.client.post(self.url(), self.offer_payload())
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+
+    def test_cannot_offer_on_own_order(self):
+        self.client.force_authenticate(self.client_user)
+
+        response = self.client.post(self.url(), self.offer_payload())
+
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertFalse(Offer.objects.exists())
+
+    def test_cannot_offer_on_order_not_awaiting_offers(self):
+        assigned = self.make_order(status=Order.Status.ASSIGNED)
+        self.client.force_authenticate(self.contractor)
+
+        response = self.client.post(self.url(assigned), self.offer_payload())
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_rejects_non_positive_price_and_past_date(self):
+        self.client.force_authenticate(self.contractor)
+        yesterday = (timezone.localdate() - timedelta(days=1)).isoformat()
+
+        response = self.client.post(
+            self.url(), self.offer_payload(price="0.00", proposed_date=yesterday)
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("price", response.data)
+        self.assertIn("proposed_date", response.data)
+
+    def test_unknown_order_returns_404(self):
+        self.client.force_authenticate(self.contractor)
+
+        response = self.client.post(
+            reverse("order-offers", args=[999999]), self.offer_payload()
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+
+class ListOrderOffersApiTests(OffersApiTestCase):
+    def setUp(self):
+        super().setUp()
+        self.make_offer()
+        self.make_offer(contractor=self.other_contractor, price=Decimal("120.00"))
+        self.url = reverse("order-offers", args=[self.order.id])
+
+    def test_order_author_sees_all_offers(self):
+        self.client.force_authenticate(self.client_user)
+
+        response = self.client.get(self.url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data), 2)
+
+    def test_contractor_and_stranger_cannot_list_offers(self):
+        for user in (self.contractor, self.stranger):
+            self.client.force_authenticate(user)
+
+            response = self.client.get(self.url)
+
+            self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+
+class WithdrawOfferApiTests(OffersApiTestCase):
+    def url(self, offer):
+        return reverse("offer-withdraw", args=[offer.id])
+
+    def test_author_withdraws_submitted_offer(self):
+        offer = self.make_offer()
+        self.client.force_authenticate(self.contractor)
+
+        response = self.client.post(self.url(offer))
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        offer.refresh_from_db()
+        self.assertEqual(offer.status, Offer.Status.WITHDRAWN)
+
+    def test_other_user_cannot_withdraw(self):
+        offer = self.make_offer()
+        for user in (self.other_contractor, self.client_user):
+            self.client.force_authenticate(user)
+
+            response = self.client.post(self.url(offer))
+
+            self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        offer.refresh_from_db()
+        self.assertEqual(offer.status, Offer.Status.SUBMITTED)
+
+    def test_cannot_withdraw_offer_that_is_not_submitted(self):
+        offer = self.make_offer(status=Offer.Status.ACCEPTED)
+        self.client.force_authenticate(self.contractor)
+
+        response = self.client.post(self.url(offer))
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        offer.refresh_from_db()
+        self.assertEqual(offer.status, Offer.Status.ACCEPTED)
+
+
+class AcceptOfferApiTests(OffersApiTestCase):
+    def setUp(self):
+        super().setUp()
+        self.offer = self.make_offer()
+        self.other_offer = self.make_offer(
+            contractor=self.other_contractor, price=Decimal("120.00")
+        )
+        self.withdrawn_offer = self.make_offer(
+            contractor=self.stranger, status=Offer.Status.WITHDRAWN
+        )
+
+    def accept(self, offer, user=None, payment_method="CASH"):
+        self.client.force_authenticate(user or self.client_user)
+        data = {} if payment_method is None else {"payment_method": payment_method}
+        return self.client.post(reverse("offer-accept", args=[offer.id]), data)
+
+    def test_author_accepts_offer(self):
+        response = self.accept(self.offer, payment_method="ONLINE")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["offer"]["status"], Offer.Status.ACCEPTED)
+
+        self.offer.refresh_from_db()
+        self.other_offer.refresh_from_db()
+        self.withdrawn_offer.refresh_from_db()
+        self.assertEqual(self.offer.status, Offer.Status.ACCEPTED)
+        self.assertEqual(self.other_offer.status, Offer.Status.REJECTED)
+        self.assertEqual(self.withdrawn_offer.status, Offer.Status.WITHDRAWN)
+
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, Order.Status.ASSIGNED)
+        self.assertEqual(self.order.contractor, self.contractor)
+        self.assertEqual(self.order.payment_method, Order.PaymentMethod.ONLINE)
+
+        visit = Visit.objects.get(offer=self.offer)
+        self.assertEqual(response.data["visit_id"], visit.id)
+        self.assertEqual(response.data["offer"]["visit_id"], visit.id)
+
+        self.client.force_authenticate(self.client_user)
+        offers = self.client.get(reverse("order-offers", args=[self.order.id])).data
+        visit_ids = {item["id"]: item["visit_id"] for item in offers}
+        self.assertEqual(visit_ids[self.offer.id], visit.id)
+        self.assertIsNone(visit_ids[self.other_offer.id])
+        self.assertRegex(visit.code, r"^\d{4}$")
+        self.assertEqual(visit.scheduled_date, self.offer.proposed_date)
+        self.assertEqual(visit.status, Visit.Status.SCHEDULED)
+
+    def test_second_acceptance_is_impossible(self):
+        self.assertEqual(self.accept(self.offer).status_code, status.HTTP_200_OK)
+
+        other_response = self.accept(self.other_offer)
+        same_again_response = self.accept(self.offer)
+
+        self.assertEqual(other_response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(same_again_response.status_code, status.HTTP_400_BAD_REQUEST)
+        accepted = Offer.objects.filter(order=self.order, status=Offer.Status.ACCEPTED)
+        self.assertEqual(accepted.count(), 1)
+        self.assertEqual(Visit.objects.count(), 1)
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.contractor, self.contractor)
+
+    def test_non_author_cannot_accept(self):
+        for user in (self.contractor, self.stranger):
+            response = self.accept(self.offer, user=user)
+
+            self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+        self.offer.refresh_from_db()
+        self.order.refresh_from_db()
+        self.assertEqual(self.offer.status, Offer.Status.SUBMITTED)
+        self.assertEqual(self.order.status, Order.Status.AWAITING_OFFERS)
+        self.assertFalse(Visit.objects.exists())
+
+    def test_cannot_accept_withdrawn_offer(self):
+        response = self.accept(self.withdrawn_offer)
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertFalse(Visit.objects.exists())
+
+    def test_payment_method_is_required_and_validated(self):
+        for payment_method in (None, "BITCOIN"):
+            response = self.accept(self.offer, payment_method=payment_method)
+
+            self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+            self.assertIn("payment_method", response.data)
+
+        self.offer.refresh_from_db()
+        self.assertEqual(self.offer.status, Offer.Status.SUBMITTED)
+
+    def test_unknown_offer_returns_404(self):
+        self.client.force_authenticate(self.client_user)
+
+        response = self.client.post(
+            reverse("offer-accept", args=[999999]), {"payment_method": "CASH"}
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+
+class VisitDetailApiTests(OffersApiTestCase):
+    def setUp(self):
+        super().setUp()
+        self.offer = self.make_offer()
+        self.rejected_offer = self.make_offer(contractor=self.other_contractor)
+        self.visit = services.accept_offer(
+            offer_id=self.offer.id,
+            user=self.client_user,
+            payment_method=Order.PaymentMethod.CASH,
+        )
+        self.url = reverse("visit-detail", args=[self.visit.id])
+
+    def test_order_author_and_chosen_contractor_see_code_and_address(self):
+        for user in (self.client_user, self.contractor):
+            self.client.force_authenticate(user)
+
+            response = self.client.get(self.url)
+
+            self.assertEqual(response.status_code, status.HTTP_200_OK)
+            self.assertEqual(response.data["code"], self.visit.code)
+            self.assertEqual(response.data["street"], "Puławska")
+            self.assertEqual(response.data["building_number"], "15")
+            self.assertEqual(response.data["apartment_number"], "4")
+            self.assertEqual(response.data["postal_code"], "02-515")
+            self.assertEqual(response.data["contractor"], self.contractor.id)
+
+    def test_stranger_does_not_see_code(self):
+        for user in (self.stranger, self.other_contractor):
+            self.client.force_authenticate(user)
+
+            response = self.client.get(self.url)
+
+            self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+            self.assertNotIn("code", response.data)
+            self.assertNotIn(self.visit.code, str(response.content, "utf-8"))
+
+    def test_requires_authentication(self):
+        response = self.client.get(self.url)
+
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+
+class AddressVisibilityApiTests(OffersApiTestCase):
+    """Wykonawca przed akceptacją swojej oferty nie widzi pełnego adresu."""
+
+    def assert_no_address(self, response):
+        body = str(response.content, "utf-8")
+        for value in ("Puławska", "02-515"):
+            self.assertNotIn(value, body)
+
+    def test_contractor_does_not_see_address_before_acceptance(self):
+        self.client.force_authenticate(self.contractor)
+
+        self.assert_no_address(self.client.get(reverse("open-orders")))
+        submit_response = self.client.post(
+            reverse("order-offers", args=[self.order.id]), self.offer_payload()
+        )
+        self.assertEqual(submit_response.status_code, status.HTTP_201_CREATED)
+        self.assert_no_address(submit_response)
+        self.assertFalse(Visit.objects.exists())
+
+    def test_rejected_contractor_never_gets_address(self):
+        chosen = self.make_offer(contractor=self.other_contractor)
+        self.make_offer()
+        visit = services.accept_offer(
+            offer_id=chosen.id,
+            user=self.client_user,
+            payment_method=Order.PaymentMethod.ONLINE,
+        )
+        self.client.force_authenticate(self.contractor)
+
+        response = self.client.get(reverse("visit-detail", args=[visit.id]))
+
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+        self.assert_no_address(response)

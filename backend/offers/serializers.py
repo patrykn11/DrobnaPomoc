@@ -1,0 +1,154 @@
+from django.utils import timezone
+from rest_framework import serializers
+
+from orders.models import Order
+
+from .models import Offer, Visit
+
+
+class OpenOrderSerializer(serializers.ModelSerializer):
+    """Zlecenie widziane przez wykonawcę przed akceptacją oferty.
+
+    Celowo jawna lista pól: bez ulicy, numerów, kodu pocztowego, danych odbiorcy
+    i zdjęcia (zdjęcie może zdradzić adres, WNF-03).
+    """
+
+    category_name = serializers.CharField(source="category.name", read_only=True)
+
+    class Meta:
+        model = Order
+        fields = [
+            "id",
+            "category",
+            "category_name",
+            "city",
+            "description",
+            "requested_date",
+            "created_at",
+        ]
+        read_only_fields = fields
+
+
+class OfferCreateSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Offer
+        fields = ["price", "proposed_date", "comment"]
+
+    def validate_proposed_date(self, value):
+        if value < timezone.localdate():
+            raise serializers.ValidationError("Termin nie może być w przeszłości.")
+        return value
+
+
+class OfferSerializer(serializers.ModelSerializer):
+    contractor_name = serializers.SerializerMethodField()
+    visit_id = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Offer
+        fields = [
+            "id",
+            "order",
+            "contractor",
+            "contractor_name",
+            "price",
+            "proposed_date",
+            "comment",
+            "status",
+            "created_at",
+            "visit_id",
+        ]
+        read_only_fields = fields
+
+    def get_contractor_name(self, offer):
+        return offer.contractor.get_full_name()
+
+    def get_visit_id(self, offer):
+        # Adnotacja active_visit_id z with_active_visit_id(); bez niej None
+        return getattr(offer, "active_visit_id", None)
+
+
+class MyOfferSerializer(OfferSerializer):
+    """Oferta wykonawcy z podstawowymi danymi zlecenia, bez pełnego adresu."""
+
+    order_city = serializers.CharField(source="order.city", read_only=True)
+    order_category_name = serializers.CharField(
+        source="order.category.name", read_only=True
+    )
+    order_requested_date = serializers.DateField(
+        source="order.requested_date", read_only=True
+    )
+
+    class Meta(OfferSerializer.Meta):
+        fields = OfferSerializer.Meta.fields + [
+            "order_city",
+            "order_category_name",
+            "order_requested_date",
+        ]
+        read_only_fields = fields
+
+
+class AcceptOfferSerializer(serializers.Serializer):
+    payment_method = serializers.ChoiceField(choices=Order.PaymentMethod.choices)
+
+
+class VisitSerializer(serializers.ModelSerializer):
+    """Szczegóły wizyty z kodem i pełnym adresem.
+
+    Tylko dla zleceniodawcy i wybranego wykonawcy - pilnuje tego queryset w widoku.
+    """
+
+    order = serializers.IntegerField(source="offer.order_id", read_only=True)
+    category_name = serializers.CharField(
+        source="offer.order.category.name", read_only=True
+    )
+    price = serializers.DecimalField(
+        source="offer.price", max_digits=10, decimal_places=2, read_only=True
+    )
+    contractor = serializers.IntegerField(source="offer.contractor_id", read_only=True)
+    contractor_name = serializers.SerializerMethodField()
+    street = serializers.CharField(source="offer.order.street", read_only=True)
+    building_number = serializers.CharField(
+        source="offer.order.building_number", read_only=True
+    )
+    apartment_number = serializers.CharField(
+        source="offer.order.apartment_number", read_only=True
+    )
+    postal_code = serializers.CharField(
+        source="offer.order.postal_code", read_only=True
+    )
+    city = serializers.CharField(source="offer.order.city", read_only=True)
+    recipient_name = serializers.CharField(
+        source="offer.order.recipient_name", read_only=True
+    )
+    recipient_phone = serializers.CharField(
+        source="offer.order.recipient_phone", read_only=True
+    )
+
+    class Meta:
+        model = Visit
+        fields = [
+            "id",
+            "offer",
+            "order",
+            "category_name",
+            "price",
+            "contractor",
+            "contractor_name",
+            "scheduled_date",
+            "code",
+            "status",
+            "started_at",
+            "finished_at",
+            "street",
+            "building_number",
+            "apartment_number",
+            "postal_code",
+            "city",
+            "recipient_name",
+            "recipient_phone",
+        ]
+        read_only_fields = fields
+
+    def get_contractor_name(self, visit):
+        return visit.offer.contractor.get_full_name()
