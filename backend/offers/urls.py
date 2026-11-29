@@ -4,6 +4,7 @@ from .views import (
     AcceptOfferView,
     OpenOrdersView,
     OrderOffersView,
+    VisitDetailView,
     WithdrawOfferView,
 )
 
@@ -16,4 +17,5 @@ urlpatterns = [
     path(
         "orders/<int:order_id>/offers/", OrderOffersView.as_view(), name="order-offers"
     ),
+    path("visits/<int:pk>/", VisitDetailView.as_view(), name="visit-detail"),
 ]

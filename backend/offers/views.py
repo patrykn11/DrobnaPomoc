@@ -1,7 +1,8 @@
+from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from rest_framework import status
 from rest_framework.exceptions import PermissionDenied
-from rest_framework.generics import ListAPIView
+from rest_framework.generics import ListAPIView, RetrieveAPIView
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -9,12 +10,13 @@ from rest_framework.views import APIView
 from orders.models import Order
 
 from . import services
-from .models import Offer
+from .models import Offer, Visit
 from .serializers import (
     AcceptOfferSerializer,
     OfferCreateSerializer,
     OfferSerializer,
     OpenOrderSerializer,
+    VisitSerializer,
 )
 
 
@@ -79,3 +81,16 @@ class AcceptOfferView(APIView):
         return Response(
             {"offer": OfferSerializer(visit.offer).data, "visit_id": visit.id}
         )
+
+
+class VisitDetailView(RetrieveAPIView):
+    # TODO: uprawnienia ról; konsultant też powinien widzieć wizytę (WU-27)
+    permission_classes = [IsAuthenticated]
+    serializer_class = VisitSerializer
+
+    def get_queryset(self):
+        # Obcy użytkownik dostaje 404, żeby nie zdradzać, że wizyta istnieje
+        user = self.request.user
+        return Visit.objects.filter(
+            Q(offer__order__created_by=user) | Q(offer__contractor=user)
+        ).select_related("offer__order__category", "offer__contractor")

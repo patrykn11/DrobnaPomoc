@@ -3,7 +3,7 @@ from rest_framework import serializers
 
 from orders.models import Order
 
-from .models import Offer
+from .models import Offer, Visit
 
 
 class OpenOrderSerializer(serializers.ModelSerializer):
@@ -64,3 +64,65 @@ class OfferSerializer(serializers.ModelSerializer):
 
 class AcceptOfferSerializer(serializers.Serializer):
     payment_method = serializers.ChoiceField(choices=Order.PaymentMethod.choices)
+
+
+class VisitSerializer(serializers.ModelSerializer):
+    """Szczegóły wizyty z kodem i pełnym adresem.
+
+    Tylko dla zleceniodawcy i wybranego wykonawcy - pilnuje tego queryset w widoku.
+    """
+
+    order = serializers.IntegerField(source="offer.order_id", read_only=True)
+    category_name = serializers.CharField(
+        source="offer.order.category.name", read_only=True
+    )
+    price = serializers.DecimalField(
+        source="offer.price", max_digits=10, decimal_places=2, read_only=True
+    )
+    contractor = serializers.IntegerField(source="offer.contractor_id", read_only=True)
+    contractor_name = serializers.SerializerMethodField()
+    street = serializers.CharField(source="offer.order.street", read_only=True)
+    building_number = serializers.CharField(
+        source="offer.order.building_number", read_only=True
+    )
+    apartment_number = serializers.CharField(
+        source="offer.order.apartment_number", read_only=True
+    )
+    postal_code = serializers.CharField(
+        source="offer.order.postal_code", read_only=True
+    )
+    city = serializers.CharField(source="offer.order.city", read_only=True)
+    recipient_name = serializers.CharField(
+        source="offer.order.recipient_name", read_only=True
+    )
+    recipient_phone = serializers.CharField(
+        source="offer.order.recipient_phone", read_only=True
+    )
+
+    class Meta:
+        model = Visit
+        fields = [
+            "id",
+            "offer",
+            "order",
+            "category_name",
+            "price",
+            "contractor",
+            "contractor_name",
+            "scheduled_date",
+            "code",
+            "status",
+            "started_at",
+            "finished_at",
+            "street",
+            "building_number",
+            "apartment_number",
+            "postal_code",
+            "city",
+            "recipient_name",
+            "recipient_phone",
+        ]
+        read_only_fields = fields
+
+    def get_contractor_name(self, visit):
+        return visit.offer.contractor.get_full_name()

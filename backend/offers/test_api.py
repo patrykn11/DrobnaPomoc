@@ -9,6 +9,7 @@ from rest_framework.test import APITestCase
 
 from orders.models import Order, ServiceCategory
 
+from . import services
 from .models import Offer, Visit
 
 User = get_user_model()
@@ -329,3 +330,80 @@ class AcceptOfferApiTests(OffersApiTestCase):
         )
 
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+
+class VisitDetailApiTests(OffersApiTestCase):
+    def setUp(self):
+        super().setUp()
+        self.offer = self.make_offer()
+        self.rejected_offer = self.make_offer(contractor=self.other_contractor)
+        self.visit = services.accept_offer(
+            offer_id=self.offer.id,
+            user=self.client_user,
+            payment_method=Order.PaymentMethod.CASH,
+        )
+        self.url = reverse("visit-detail", args=[self.visit.id])
+
+    def test_order_author_and_chosen_contractor_see_code_and_address(self):
+        for user in (self.client_user, self.contractor):
+            self.client.force_authenticate(user)
+
+            response = self.client.get(self.url)
+
+            self.assertEqual(response.status_code, status.HTTP_200_OK)
+            self.assertEqual(response.data["code"], self.visit.code)
+            self.assertEqual(response.data["street"], "Puławska")
+            self.assertEqual(response.data["building_number"], "15")
+            self.assertEqual(response.data["apartment_number"], "4")
+            self.assertEqual(response.data["postal_code"], "02-515")
+            self.assertEqual(response.data["contractor"], self.contractor.id)
+
+    def test_stranger_does_not_see_code(self):
+        for user in (self.stranger, self.other_contractor):
+            self.client.force_authenticate(user)
+
+            response = self.client.get(self.url)
+
+            self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+            self.assertNotIn("code", response.data)
+            self.assertNotIn(self.visit.code, str(response.content, "utf-8"))
+
+    def test_requires_authentication(self):
+        response = self.client.get(self.url)
+
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+
+class AddressVisibilityApiTests(OffersApiTestCase):
+    """Wykonawca przed akceptacją swojej oferty nie widzi pełnego adresu."""
+
+    def assert_no_address(self, response):
+        body = str(response.content, "utf-8")
+        for value in ("Puławska", "02-515"):
+            self.assertNotIn(value, body)
+
+    def test_contractor_does_not_see_address_before_acceptance(self):
+        self.client.force_authenticate(self.contractor)
+
+        self.assert_no_address(self.client.get(reverse("open-orders")))
+        submit_response = self.client.post(
+            reverse("order-offers", args=[self.order.id]), self.offer_payload()
+        )
+        self.assertEqual(submit_response.status_code, status.HTTP_201_CREATED)
+        self.assert_no_address(submit_response)
+        self.assertFalse(Visit.objects.exists())
+
+    def test_rejected_contractor_never_gets_address(self):
+        chosen = self.make_offer(contractor=self.other_contractor)
+        self.make_offer()
+        visit = services.accept_offer(
+            offer_id=chosen.id,
+            user=self.client_user,
+            payment_method=Order.PaymentMethod.ONLINE,
+        )
+        self.client.force_authenticate(self.contractor)
+
+        response = self.client.get(reverse("visit-detail", args=[visit.id]))
+
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+        self.assert_no_address(response)
