@@ -110,6 +110,80 @@ class OpenOrdersApiTests(OffersApiTestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data, [])
 
+    def test_excludes_orders_with_my_active_offer(self):
+        offer = self.make_offer()
+        self.client.force_authenticate(self.contractor)
+
+        self.assertEqual(self.client.get(self.url).data, [])
+
+        offer.status = Offer.Status.WITHDRAWN
+        offer.save(update_fields=["status"])
+        response = self.client.get(self.url)
+
+        self.assertEqual([item["id"] for item in response.data], [self.order.id])
+
+    def test_other_contractors_offer_does_not_hide_order(self):
+        self.make_offer(contractor=self.other_contractor)
+        self.client.force_authenticate(self.contractor)
+
+        response = self.client.get(self.url)
+
+        self.assertEqual([item["id"] for item in response.data], [self.order.id])
+
+
+class MyOffersApiTests(OffersApiTestCase):
+    url = reverse("my-offers")
+
+    def test_contractor_gets_own_offers_and_visit_id_after_acceptance(self):
+        offer = self.make_offer()
+        self.make_offer(contractor=self.other_contractor)
+        self.client.force_authenticate(self.contractor)
+
+        before = self.client.get(self.url)
+
+        self.assertEqual(before.status_code, status.HTTP_200_OK)
+        self.assertEqual([item["id"] for item in before.data], [offer.id])
+        self.assertIsNone(before.data[0]["visit_id"])
+        self.assertEqual(before.data[0]["order_city"], "Warszawa")
+        self.assertEqual(before.data[0]["order_category_name"], "Hydraulika")
+        for field in ADDRESS_FIELDS:
+            self.assertNotIn(field, before.data[0])
+
+        visit = services.accept_offer(
+            offer_id=offer.id,
+            user=self.client_user,
+            payment_method=Order.PaymentMethod.CASH,
+        )
+        after = self.client.get(self.url)
+
+        self.assertEqual(after.data[0]["status"], Offer.Status.ACCEPTED)
+        self.assertEqual(after.data[0]["visit_id"], visit.id)
+        visit_response = self.client.get(
+            reverse("visit-detail", args=[after.data[0]["visit_id"]])
+        )
+        self.assertEqual(visit_response.status_code, status.HTTP_200_OK)
+
+    def test_cancelled_visit_is_not_reported(self):
+        offer = self.make_offer()
+        visit = services.accept_offer(
+            offer_id=offer.id,
+            user=self.client_user,
+            payment_method=Order.PaymentMethod.CASH,
+        )
+        visit.status = Visit.Status.CANCELLED
+        visit.cancel_reason = "Zmiana terminu"
+        visit.save(update_fields=["status", "cancel_reason"])
+        self.client.force_authenticate(self.contractor)
+
+        response = self.client.get(self.url)
+
+        self.assertIsNone(response.data[0]["visit_id"])
+
+    def test_requires_authentication(self):
+        response = self.client.get(self.url)
+
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
 
 class SubmitOfferApiTests(OffersApiTestCase):
     def url(self, order=None):
@@ -276,6 +350,13 @@ class AcceptOfferApiTests(OffersApiTestCase):
 
         visit = Visit.objects.get(offer=self.offer)
         self.assertEqual(response.data["visit_id"], visit.id)
+        self.assertEqual(response.data["offer"]["visit_id"], visit.id)
+
+        self.client.force_authenticate(self.client_user)
+        offers = self.client.get(reverse("order-offers", args=[self.order.id])).data
+        visit_ids = {item["id"]: item["visit_id"] for item in offers}
+        self.assertEqual(visit_ids[self.offer.id], visit.id)
+        self.assertIsNone(visit_ids[self.other_offer.id])
         self.assertRegex(visit.code, r"^\d{4}$")
         self.assertEqual(visit.scheduled_date, self.offer.proposed_date)
         self.assertEqual(visit.status, Visit.Status.SCHEDULED)

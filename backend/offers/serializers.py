@@ -42,6 +42,7 @@ class OfferCreateSerializer(serializers.ModelSerializer):
 
 class OfferSerializer(serializers.ModelSerializer):
     contractor_name = serializers.SerializerMethodField()
+    visit_id = serializers.SerializerMethodField()
 
     class Meta:
         model = Offer
@@ -55,11 +56,36 @@ class OfferSerializer(serializers.ModelSerializer):
             "comment",
             "status",
             "created_at",
+            "visit_id",
         ]
         read_only_fields = fields
 
     def get_contractor_name(self, offer):
         return offer.contractor.get_full_name()
+
+    def get_visit_id(self, offer):
+        # Adnotacja active_visit_id z with_active_visit_id(); bez niej None
+        return getattr(offer, "active_visit_id", None)
+
+
+class MyOfferSerializer(OfferSerializer):
+    """Oferta wykonawcy z podstawowymi danymi zlecenia, bez pełnego adresu."""
+
+    order_city = serializers.CharField(source="order.city", read_only=True)
+    order_category_name = serializers.CharField(
+        source="order.category.name", read_only=True
+    )
+    order_requested_date = serializers.DateField(
+        source="order.requested_date", read_only=True
+    )
+
+    class Meta(OfferSerializer.Meta):
+        fields = OfferSerializer.Meta.fields + [
+            "order_city",
+            "order_category_name",
+            "order_requested_date",
+        ]
+        read_only_fields = fields
 
 
 class AcceptOfferSerializer(serializers.Serializer):

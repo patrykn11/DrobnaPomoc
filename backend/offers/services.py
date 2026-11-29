@@ -55,11 +55,14 @@ def withdraw_offer(*, offer_id, user):
 def accept_offer(*, offer_id, user, payment_method):
     # TODO: uprawnienia ról; zabezpieczenie płatności online / wpłata prowizji
     # przy gotówce przed ujawnieniem adresu (WS-06, WU-21)
-    # FOR UPDATE na JOIN blokuje naraz wiersz oferty i zlecenia
-    offer = get_object_or_404(
-        Offer.objects.select_related("order").select_for_update(), pk=offer_id
+    # Kolejność blokad: najpierw zlecenie, potem oferta - tak samo jak w submit_offer.
+    # Blokada zlecenia serializuje równoległe akceptacje ofert do tego samego zlecenia,
+    # więc nie ma deadlocka przy odrzucaniu pozostałych ofert.
+    order_id = get_object_or_404(
+        Offer.objects.values_list("order_id", flat=True), pk=offer_id
     )
-    order = offer.order
+    order = Order.objects.select_for_update().get(pk=order_id)
+    offer = Offer.objects.select_for_update().get(pk=offer_id)
 
     if order.created_by_id != user.id:
         raise PermissionDenied("Ofertę może zaakceptować tylko autor zlecenia.")

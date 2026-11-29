@@ -1,4 +1,4 @@
-from django.db.models import Q
+from django.db.models import Exists, OuterRef, Q, Subquery
 from django.shortcuts import get_object_or_404
 from rest_framework import status
 from rest_framework.exceptions import PermissionDenied
@@ -13,11 +13,20 @@ from . import services
 from .models import Offer, Visit
 from .serializers import (
     AcceptOfferSerializer,
+    MyOfferSerializer,
     OfferCreateSerializer,
     OfferSerializer,
     OpenOrderSerializer,
     VisitSerializer,
 )
+
+
+def with_active_visit_id(offers):
+    """Dokleja id nieanulowanej wizyty (max jedna na ofertę) jednym zapytaniem."""
+    active_visits = Visit.objects.filter(offer=OuterRef("pk")).exclude(
+        status=Visit.Status.CANCELLED
+    )
+    return offers.annotate(active_visit_id=Subquery(active_visits.values("id")[:1]))
 
 
 class OpenOrdersView(ListAPIView):
@@ -27,12 +36,29 @@ class OpenOrdersView(ListAPIView):
     serializer_class = OpenOrderSerializer
 
     def get_queryset(self):
+        # Zlecenia z aktywną ofertą wykonawcy są w /api/offers/my/
+        my_active_offer = Offer.objects.filter(
+            order=OuterRef("pk"), contractor=self.request.user
+        ).exclude(status=Offer.Status.WITHDRAWN)
         return (
             Order.objects.filter(status=Order.Status.AWAITING_OFFERS)
             .exclude(created_by=self.request.user)
+            .exclude(Exists(my_active_offer))
             .select_related("category")
             .order_by("-created_at")
         )
+
+
+class MyOffersView(ListAPIView):
+    # TODO: uprawnienia ról (zweryfikowany wykonawca)
+    permission_classes = [IsAuthenticated]
+    serializer_class = MyOfferSerializer
+
+    def get_queryset(self):
+        offers = Offer.objects.filter(contractor=self.request.user).select_related(
+            "order__category", "contractor"
+        )
+        return with_active_visit_id(offers)
 
 
 class OrderOffersView(APIView):
@@ -45,7 +71,7 @@ class OrderOffersView(APIView):
             raise PermissionDenied("Oferty widzi tylko autor zlecenia.")
 
         offers = Offer.objects.filter(order=order).select_related("contractor")
-        return Response(OfferSerializer(offers, many=True).data)
+        return Response(OfferSerializer(with_active_visit_id(offers), many=True).data)
 
     def post(self, request, order_id):
         serializer = OfferCreateSerializer(data=request.data)
@@ -78,9 +104,9 @@ class AcceptOfferView(APIView):
             user=request.user,
             payment_method=serializer.validated_data["payment_method"],
         )
-        return Response(
-            {"offer": OfferSerializer(visit.offer).data, "visit_id": visit.id}
-        )
+        offer = visit.offer
+        offer.active_visit_id = visit.id
+        return Response({"offer": OfferSerializer(offer).data, "visit_id": visit.id})
 
 
 class VisitDetailView(RetrieveAPIView):
