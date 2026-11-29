@@ -74,6 +74,4 @@ class CancelOrderView(APIView):
 
     def post(self, request, pk):
         order = services.cancel_order(order_id=pk, user=request.user)
-        return Response(
-            OrderDetailSerializer(order, context={"request": request}).data
-        )
+        return Response(OrderDetailSerializer(order, context={"request": request}).data)
