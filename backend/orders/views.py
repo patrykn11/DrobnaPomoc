@@ -74,15 +74,6 @@ class CancelOrderView(APIView):
 
     def post(self, request, pk):
         order = services.cancel_order(order_id=pk, user=request.user)
-        return Response(OrderDetailSerializer(order, context={"request": request}).data)
-
-
-class CancelOrderView(APIView):
-    # TODO: uprawnienia ról (zleceniodawca / konsultant)
-    permission_classes = [IsAuthenticated]
-
-    def post(self, request, pk):
-        order = services.cancel_order(order_id=pk, user=request.user)
         return Response(
             OrderDetailSerializer(order, context={"request": request}).data
         )
