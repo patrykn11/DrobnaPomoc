@@ -1,7 +1,19 @@
 from django.urls import path
 
-from .views import OpenOrdersView
+from .views import (
+    AcceptOfferView,
+    OpenOrdersView,
+    OrderOffersView,
+    WithdrawOfferView,
+)
 
 urlpatterns = [
     path("offers/open-orders/", OpenOrdersView.as_view(), name="open-orders"),
+    path(
+        "offers/<int:pk>/withdraw/", WithdrawOfferView.as_view(), name="offer-withdraw"
+    ),
+    path("offers/<int:pk>/accept/", AcceptOfferView.as_view(), name="offer-accept"),
+    path(
+        "orders/<int:order_id>/offers/", OrderOffersView.as_view(), name="order-offers"
+    ),
 ]
