@@ -66,3 +66,23 @@ class OrderDetailView(RetrieveAPIView):
         return Order.objects.filter(
             Q(created_by=user) | Q(contractor=user)
         ).select_related("category", "contractor")
+
+
+class CancelOrderView(APIView):
+    # TODO: uprawnienia ról (zleceniodawca / konsultant)
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk):
+        order = services.cancel_order(order_id=pk, user=request.user)
+        return Response(OrderDetailSerializer(order, context={"request": request}).data)
+
+
+class CancelOrderView(APIView):
+    # TODO: uprawnienia ról (zleceniodawca / konsultant)
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk):
+        order = services.cancel_order(order_id=pk, user=request.user)
+        return Response(
+            OrderDetailSerializer(order, context={"request": request}).data
+        )

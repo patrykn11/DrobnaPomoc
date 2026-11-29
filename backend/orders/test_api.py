@@ -309,3 +309,83 @@ class OrderDetailApiTests(OrdersApiTestCase):
             body = str(response.content, "utf-8")
             for secret in ("Puławska", "02-515", "Babcia Zofia", "+48600700800"):
                 self.assertNotIn(secret, body)
+
+
+class CancelOrderApiTests(OrdersApiTestCase):
+    def url(self, order):
+        return reverse("order-cancel", args=[order.id])
+
+    def test_requires_authentication(self):
+        order = self.make_order()
+        response = self.client.post(self.url(order))
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_author_cancels_awaiting_offers_and_rejects_submitted_offers(self):
+        order = self.make_order(status=Order.Status.AWAITING_OFFERS)
+        submitted_offer = Offer.objects.create(
+            order=order,
+            contractor=self.contractor,
+            price=Decimal("150.00"),
+            proposed_date=timezone.localdate() + timedelta(days=3),
+            status=Offer.Status.SUBMITTED,
+        )
+        withdrawn_offer = Offer.objects.create(
+            order=order,
+            contractor=self.other_user,
+            price=Decimal("130.00"),
+            proposed_date=timezone.localdate() + timedelta(days=3),
+            status=Offer.Status.WITHDRAWN,
+        )
+
+        self.client.force_authenticate(self.client_user)
+        response = self.client.post(self.url(order))
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["status"], Order.Status.CANCELLED)
+        order.refresh_from_db()
+        submitted_offer.refresh_from_db()
+        withdrawn_offer.refresh_from_db()
+        self.assertEqual(order.status, Order.Status.CANCELLED)
+        self.assertEqual(submitted_offer.status, Offer.Status.REJECTED)
+        self.assertEqual(withdrawn_offer.status, Offer.Status.WITHDRAWN)
+
+    def test_author_cancels_awaiting_contractor_order(self):
+        order = self.make_order(status=Order.Status.AWAITING_CONTRACTOR)
+        self.client.force_authenticate(self.client_user)
+        response = self.client.post(self.url(order))
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        order.refresh_from_db()
+        self.assertEqual(order.status, Order.Status.CANCELLED)
+
+    def test_cannot_cancel_order_in_disallowed_statuses(self):
+        disallowed_statuses = [
+            Order.Status.ASSIGNED,
+            Order.Status.IN_PROGRESS,
+            Order.Status.AWAITING_ACCEPTANCE,
+            Order.Status.UNDER_CLARIFICATION,
+            Order.Status.COMPLAINT,
+            Order.Status.COMPLETED,
+            Order.Status.CANCELLED,
+        ]
+        self.client.force_authenticate(self.client_user)
+        for current_status in disallowed_statuses:
+            order = self.make_order(status=current_status)
+            response = self.client.post(self.url(order))
+            self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+            order.refresh_from_db()
+            self.assertEqual(order.status, current_status)
+
+    def test_non_author_cannot_cancel_order(self):
+        order = self.make_order(status=Order.Status.AWAITING_OFFERS)
+        for user in (self.other_user, self.contractor):
+            self.client.force_authenticate(user)
+            response = self.client.post(self.url(order))
+            self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+            order.refresh_from_db()
+            self.assertEqual(order.status, Order.Status.AWAITING_OFFERS)
+
+    def test_unknown_order_returns_404(self):
+        self.client.force_authenticate(self.client_user)
+        response = self.client.post(reverse("order-cancel", args=[999999]))
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
