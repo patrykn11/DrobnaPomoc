@@ -1,32 +1,51 @@
+import { BrowserRouter, Navigate, Route, Routes } from "react-router";
 import { AuthProvider } from "../features/auth/AuthContext";
 import { AuthPage } from "../features/auth/pages/AuthPage";
-import { useAuth } from "../features/auth/useAuth";
 import { HomePage } from "../features/home/pages/HomePage";
 import { AppLayout } from "../layouts/AppLayout";
+import { GuestRoute, ProtectedRoute } from "./RouteGuards";
 import "./App.css";
 
-function AppContent() {
-    const { isAuthenticated, isLoading } = useAuth();
-    if (isLoading) {
-        return (
-            <div className="app-loader" role="status">
-                Ładowanie...
-            </div>
-        );
-    }
-    return isAuthenticated ? (
-        <AppLayout>
-            <HomePage />
-        </AppLayout>
-    ) : (
-        <AuthPage />
+function PlaceholderPage({ title }) {
+    return (
+        <section style={{ padding: "32px" }}>
+            <h1>{title}</h1>
+            <p>Ten widok jest w przygotowaniu.</p>
+        </section>
+    );
+}
+
+export function AppRoutes() {
+    return (
+        <Routes>
+            <Route element={<GuestRoute />}>
+                <Route path="/login" element={<AuthPage mode="login" />} />
+                <Route path="/register" element={<AuthPage mode="register" />} />
+            </Route>
+
+            <Route element={<ProtectedRoute />}>
+                <Route element={<AppLayout />}>
+                    <Route path="/" element={<HomePage />} />
+                    <Route path="/orders" element={<PlaceholderPage title="Moje zlecenia" />} />
+                    <Route path="/orders/new" element={<PlaceholderPage title="Złóż zlecenie" />} />
+                    <Route
+                        path="/orders/:id"
+                        element={<PlaceholderPage title="Szczegóły zlecenia" />}
+                    />
+                </Route>
+            </Route>
+
+            <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
     );
 }
 
 export default function App() {
     return (
         <AuthProvider>
-            <AppContent />
+            <BrowserRouter>
+                <AppRoutes />
+            </BrowserRouter>
         </AuthProvider>
     );
 }

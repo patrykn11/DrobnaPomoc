@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useNavigate } from "react-router";
 import { ContractorOnboardingCTA } from "../components/ContractorOnboardingCTA";
 import { OrderCTA } from "../components/OrderCTA";
 import "./HomePage.css";
@@ -23,6 +24,7 @@ const ROLES = [
 
 export function HomePage() {
     const [selectedRole, setSelectedRole] = useState("client");
+    const navigate = useNavigate();
 
     return (
         <div className="home-page">
@@ -60,7 +62,7 @@ export function HomePage() {
                     <div className="role-view">
                         <OrderCTA
                             variant="client"
-                            onAction={() => {}}
+                            onAction={() => navigate("/orders/new")}
                         />
                     </div>
                 )}
@@ -69,7 +71,7 @@ export function HomePage() {
                     <div className="role-view">
                         <OrderCTA
                             variant="remote_client"
-                            onAction={() => {}}
+                            onAction={() => navigate("/orders/new?forSomeone=1")}
                         />
                     </div>
                 )}
