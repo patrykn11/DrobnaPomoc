@@ -117,6 +117,18 @@ class CreateOrderApiTests(OrdersApiTestCase):
         self.assertEqual(response.data["postal_code"], "00-001")
         self.assertEqual(Order.objects.count(), 1)
 
+    def test_ignores_phone_channel_and_always_sets_web(self):
+        self.client.force_authenticate(self.client_user)
+        response = self.client.post(
+            self.url,
+            self.order_payload(channel=Order.Channel.PHONE),
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(response.data["channel"], Order.Channel.WEB)
+        self.assertEqual(Order.objects.get().channel, Order.Channel.WEB)
+
     def test_creates_order_for_recipient_with_phone_and_consent(self):
         self.client.force_authenticate(self.client_user)
         payload = self.order_payload(

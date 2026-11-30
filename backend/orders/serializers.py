@@ -1,4 +1,3 @@
-from django.utils import timezone
 from rest_framework import serializers
 
 from .models import Order, ServiceCategory
@@ -12,10 +11,8 @@ class ServiceCategorySerializer(serializers.ModelSerializer):
 
 
 class OrderCreateSerializer(serializers.ModelSerializer):
-    category = serializers.PrimaryKeyRelatedField(
-        queryset=ServiceCategory.objects.filter(is_active=True)
-    )
-
+    # Walidacja domenowa (aktywna kategoria, termin, dane odbiorcy) jest w orders/services.py.
+    # TODO: udostępnić pole channel (PHONE) dopiero po dodaniu roli konsultanta.
     class Meta:
         model = Order
         fields = [
@@ -28,48 +25,10 @@ class OrderCreateSerializer(serializers.ModelSerializer):
             "postal_code",
             "city",
             "photo",
-            "channel",
             "recipient_name",
             "recipient_phone",
             "recipient_consent",
         ]
-
-    def validate_requested_date(self, value):
-        if value < timezone.localdate():
-            raise serializers.ValidationError("Termin nie może być w przeszłości.")
-        return value
-
-    def validate(self, attrs):
-        recipient_name = attrs.get("recipient_name", "").strip()
-        recipient_phone = attrs.get("recipient_phone", "").strip()
-        recipient_consent = attrs.get("recipient_consent", False)
-
-        attrs["recipient_name"] = recipient_name
-        attrs["recipient_phone"] = recipient_phone
-
-        errors = {}
-        if recipient_name:
-            if not recipient_phone:
-                errors["recipient_phone"] = (
-                    "Numer telefonu odbiorcy jest wymagany przy zleceniu dla bliskiej osoby."
-                )
-            if not recipient_consent:
-                errors["recipient_consent"] = (
-                    "Zgoda odbiorcy jest wymagana przy zleceniu dla bliskiej osoby."
-                )
-        elif recipient_phone:
-            errors["recipient_name"] = (
-                "Imię i nazwisko odbiorcy jest wymagane, gdy podano jego numer telefonu."
-            )
-            if not recipient_consent:
-                errors["recipient_consent"] = (
-                    "Zgoda odbiorcy jest wymagana przy zleceniu dla bliskiej osoby."
-                )
-
-        if errors:
-            raise serializers.ValidationError(errors)
-
-        return attrs
 
 
 class OrderListSerializer(serializers.ModelSerializer):

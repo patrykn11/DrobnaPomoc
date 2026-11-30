@@ -26,22 +26,21 @@ def create_order(
     city,
     apartment_number="",
     photo=None,
-    channel=Order.Channel.WEB,
     recipient_name="",
     recipient_phone="",
     recipient_consent=False,
 ):
     # TODO: uprawnienia ról (zleceniodawca / konsultant dla kanału PHONE)
-    if not category.is_active:
-        raise ValidationError({"category": "Wybrana kategoria usług jest nieaktywna."})
-
-    if requested_date < timezone.localdate():
-        raise ValidationError({"requested_date": "Termin nie może być w przeszłości."})
-
     recipient_name = recipient_name.strip()
     recipient_phone = recipient_phone.strip()
 
     errors = {}
+    if not category.is_active:
+        errors["category"] = "Wybrana kategoria usług jest nieaktywna."
+
+    if requested_date < timezone.localdate():
+        errors["requested_date"] = "Termin nie może być w przeszłości."
+
     if recipient_name:
         if not recipient_phone:
             errors["recipient_phone"] = (
@@ -74,7 +73,7 @@ def create_order(
         postal_code=postal_code,
         city=city,
         photo=photo if photo is not None else "",
-        channel=channel,
+        channel=Order.Channel.WEB,
         recipient_name=recipient_name,
         recipient_phone=recipient_phone,
         recipient_consent=recipient_consent,
