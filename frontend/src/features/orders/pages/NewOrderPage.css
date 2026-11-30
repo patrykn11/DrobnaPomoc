@@ -1,0 +1,147 @@
+.new-order {
+    display: grid;
+    gap: 24px;
+    max-width: 820px;
+    margin: 0 auto;
+    padding: 40px 24px;
+    font-size: 1.05rem;
+    line-height: 1.5;
+}
+
+.new-order h1 {
+    margin: 0;
+    font-size: 2rem;
+}
+
+.new-order h1:focus {
+    outline: none;
+}
+
+.order-form {
+    display: grid;
+    gap: 24px;
+}
+
+.order-form__section {
+    display: grid;
+    gap: 20px;
+    min-width: 0;
+    margin: 0;
+    padding: 28px;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: 12px;
+}
+
+.order-form__section p {
+    margin: 0;
+}
+
+/* float wyjmuje legendę z krawędzi fieldsetu, żeby była zwykłym nagłówkiem karty */
+.order-form__section legend {
+    float: left;
+    width: 100%;
+    padding: 0;
+    font-size: 1.3rem;
+    font-weight: 700;
+}
+
+.order-form__row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+}
+
+.order-form__choices {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+.order-form__choice {
+    display: flex;
+    flex: 1 1 220px;
+    align-items: center;
+    gap: 12px;
+    min-height: 54px;
+    padding: 0 18px;
+    font-weight: 600;
+    border: 1px solid #7b8a86;
+    border-radius: 8px;
+    cursor: pointer;
+}
+
+.order-form__choice:has(input:checked) {
+    background: var(--color-mint);
+    border-color: var(--color-primary);
+}
+
+.order-form__consent {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    cursor: pointer;
+}
+
+.order-form__choice input,
+.order-form__consent input {
+    flex-shrink: 0;
+    width: 22px;
+    height: 22px;
+    accent-color: var(--color-primary);
+}
+
+.order-form__price:empty {
+    display: none;
+}
+
+.order-form__price,
+.order-form__note {
+    padding: 14px 18px;
+    background: var(--color-mint);
+    border-radius: 8px;
+}
+
+.order-form__photo {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 16px;
+    overflow-wrap: anywhere;
+}
+
+.order-summary__row {
+    display: grid;
+    grid-template-columns: 190px minmax(0, 1fr);
+    gap: 16px;
+}
+
+.order-summary dt {
+    color: var(--color-muted);
+}
+
+.order-summary dd {
+    margin: 0;
+    font-weight: 600;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 620px) {
+    .new-order {
+        padding: 24px 16px;
+    }
+
+    .order-form__section {
+        padding: 20px;
+    }
+
+    .order-form__row,
+    .order-summary__row {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .order-summary__row {
+        gap: 2px;
+    }
+}

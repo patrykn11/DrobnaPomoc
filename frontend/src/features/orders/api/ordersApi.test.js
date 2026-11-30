@@ -15,7 +15,9 @@ describe("OrdersApi", () => {
     });
 
     it("pobiera listę kategorii", async () => {
-        const categories = [{ id: 1, name: "Hydraulika", min_price: "100.00", max_price: "400.00" }];
+        const categories = [
+            { id: 1, name: "Hydraulika", min_price: "100.00", max_price: "400.00" }
+        ];
         api.get.mockResolvedValueOnce({ data: categories });
 
         const result = await OrdersApi.getCategories();

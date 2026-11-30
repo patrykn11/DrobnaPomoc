@@ -26,11 +26,7 @@ export function OrderCTA({ variant = "client", onAction }) {
                     onClick={onAction}
                 >
                     <Icon name="plus" size={20} />
-                    <span>
-                        {isRemote
-                            ? "Złóż zlecenie dla bliskiego"
-                            : "Złóż nowe zlecenie"}
-                    </span>
+                    <span>{isRemote ? "Złóż zlecenie dla bliskiego" : "Złóż nowe zlecenie"}</span>
                 </button>
 
                 <button

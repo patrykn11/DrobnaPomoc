@@ -1,9 +1,10 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import App, { AppRoutes } from "./App";
 import { AuthProvider } from "../features/auth/AuthContext";
 import api from "../shared/api/api";
+import { expireSession } from "../shared/api/session";
 
 vi.mock("../shared/api/api", () => ({
     default: {
@@ -78,6 +79,28 @@ describe("App", () => {
 
         fireEvent.click(screen.getByRole("link", { name: "Złóż zlecenie" }));
         expect(await screen.findByRole("heading", { name: "Złóż zlecenie" })).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole("link", { name: "Otwarte zlecenia" }));
+        expect(
+            await screen.findByRole("heading", { name: "Otwarte zlecenia" })
+        ).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole("link", { name: "Moje oferty" }));
+        expect(await screen.findByRole("heading", { name: "Moje oferty" })).toBeInTheDocument();
+    });
+
+    it("wraca do logowania po wygaśnięciu sesji", async () => {
+        localStorage.setItem("accessToken", "access");
+        localStorage.setItem("refreshToken", "refresh");
+        api.get.mockResolvedValueOnce({ data: { id: 1, username: "jan" } });
+
+        renderAt(["/offers/my"]);
+        expect(await screen.findByRole("heading", { name: "Moje oferty" })).toBeInTheDocument();
+
+        act(() => expireSession());
+
+        expect(await screen.findByRole("heading", { name: "Zaloguj się" })).toBeInTheDocument();
+        expect(localStorage.getItem("refreshToken")).toBeNull();
     });
 
     it("pokazuje odpowiedni komunikat po podaniu błędnego hasła", async () => {

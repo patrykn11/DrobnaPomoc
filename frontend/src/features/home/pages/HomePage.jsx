@@ -34,11 +34,7 @@ export function HomePage() {
                     Szybka i bezpieczna pomoc w codziennych sprawach domowych.
                 </p>
 
-                <div
-                    className="role-switcher"
-                    role="group"
-                    aria-label="Wybierz rolę użytkownika"
-                >
+                <div className="role-switcher" role="group" aria-label="Wybierz rolę użytkownika">
                     {ROLES.map((role) => {
                         const isSelected = selectedRole === role.id;
                         return (
@@ -60,10 +56,7 @@ export function HomePage() {
             <section className="home-content">
                 {selectedRole === "client" && (
                     <div className="role-view">
-                        <OrderCTA
-                            variant="client"
-                            onAction={() => navigate("/orders/new")}
-                        />
+                        <OrderCTA variant="client" onAction={() => navigate("/orders/new")} />
                     </div>
                 )}
 
