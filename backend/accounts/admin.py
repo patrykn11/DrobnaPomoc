@@ -1,7 +1,7 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
 
-from .models import ContractorProfile, Role, User
+from .models import ContractorProfile, User
 
 
 @admin.register(User)
@@ -48,11 +48,6 @@ class CustomUserAdmin(UserAdmin):
     @admin.display(description="Role")
     def roles_display(self, user):
         return ", ".join(user.roles.values_list("code", flat=True))
-
-    def save_related(self, request, form, formsets, change):
-        super().save_related(request, form, formsets, change)
-        client_role, _ = Role.objects.get_or_create(code=Role.Code.CLIENT)
-        form.instance.roles.add(client_role)
 
 
 @admin.register(ContractorProfile)

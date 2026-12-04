@@ -1,15 +1,9 @@
 from django.contrib.auth import authenticate
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.core.validators import RegexValidator
 from rest_framework import serializers
 
 from .models import ContractorProfile, Role, User
-
-phone_number_validator = RegexValidator(
-    regex=r"^\+?[0-9]{9,15}$",
-    message="Podaj prawidłowy numer telefonu zawierający od 9 do 15 cyfr.",
-)
 
 
 class UserSerializer(serializers.ModelSerializer):
@@ -61,11 +55,6 @@ class ContractorProfileUpdateSerializer(serializers.ModelSerializer):
 class RegisterSerializer(serializers.ModelSerializer):
     first_name = serializers.CharField()
     last_name = serializers.CharField()
-    phone_number = serializers.CharField(
-        required=False,
-        allow_blank=True,
-        validators=[phone_number_validator],
-    )
     password = serializers.CharField(write_only=True)
 
     class Meta:
