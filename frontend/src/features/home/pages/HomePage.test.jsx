@@ -63,7 +63,7 @@ describe("HomePage", () => {
             screen.getByRole("heading", { name: "Chcesz realizować zlecenia w swojej okolicy?" })
         ).toBeInTheDocument();
         expect(
-            screen.getByRole("button", { name: "Uzupełnij profil wykonawcy" })
+            screen.getByRole("button", { name: "Wyślij zgłoszenie wykonawcy" })
         ).toBeInTheDocument();
     });
 
