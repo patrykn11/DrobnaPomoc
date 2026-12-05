@@ -74,9 +74,11 @@ describe("App", () => {
         await waitFor(() => expect(screen.getByText("Jan Kowalski")).toBeInTheDocument());
         expect(screen.getByRole("navigation", { name: "Menu główne" })).toBeInTheDocument();
 
+        api.get.mockResolvedValueOnce({ data: [] });
         fireEvent.click(screen.getByRole("link", { name: "Moje zlecenia" }));
         expect(await screen.findByRole("heading", { name: "Moje zlecenia" })).toBeInTheDocument();
 
+        api.get.mockResolvedValueOnce({ data: [] });
         fireEvent.click(screen.getByRole("link", { name: "Złóż zlecenie" }));
         expect(await screen.findByRole("heading", { name: "Złóż zlecenie" })).toBeInTheDocument();
 

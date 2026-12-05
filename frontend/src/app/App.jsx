@@ -3,6 +3,8 @@ import { AuthProvider } from "../features/auth/AuthContext";
 import { AuthPage } from "../features/auth/pages/AuthPage";
 import { HomePage } from "../features/home/pages/HomePage";
 import { NewOrderPage } from "../features/orders/pages/NewOrderPage";
+import { OrderDetailPage } from "../features/orders/pages/OrderDetailPage";
+import { OrdersListPage } from "../features/orders/pages/OrdersListPage";
 import { AppLayout } from "../layouts/AppLayout";
 import { GuestRoute, ProtectedRoute } from "./RouteGuards";
 import "./App.css";
@@ -27,12 +29,9 @@ export function AppRoutes() {
             <Route element={<ProtectedRoute />}>
                 <Route element={<AppLayout />}>
                     <Route path="/" element={<HomePage />} />
-                    <Route path="/orders" element={<PlaceholderPage title="Moje zlecenia" />} />
+                    <Route path="/orders" element={<OrdersListPage />} />
                     <Route path="/orders/new" element={<NewOrderPage />} />
-                    <Route
-                        path="/orders/:id"
-                        element={<PlaceholderPage title="Szczegóły zlecenia" />}
-                    />
+                    <Route path="/orders/:id" element={<OrderDetailPage />} />
                     {/* TODO: trasy /offers tylko dla zweryfikowanych wykonawców (feat/roles) */}
                     <Route
                         path="/offers/open"
