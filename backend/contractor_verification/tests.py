@@ -1,5 +1,6 @@
 from django.contrib.auth import get_user_model
 from django.urls import reverse
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
 
@@ -19,6 +20,8 @@ class ContractorVerificationApiTests(APITestCase):
         )
         self.consultant = user_model.objects.create_user(
             username="consultant",
+            first_name="Jan",
+            last_name="Konsultant",
             email="consultant@example.com",
             password="haslo123",
         )
@@ -32,6 +35,11 @@ class ContractorVerificationApiTests(APITestCase):
         self.question = VerificationQuestion.objects.create(
             text="Jakie masz doświadczenie?", created_by=self.admin
         )
+
+    def make_application(self, **kwargs):
+        data = {"city": "Warszawa", "service_radius_km": 25, "description": "Naprawy"}
+        data.update(kwargs)
+        return ContractorApplication.objects.create(**data)
 
     def test_consultant_cannot_create_question(self):
         self.client.force_authenticate(user=self.consultant)
@@ -94,13 +102,21 @@ class ContractorVerificationApiTests(APITestCase):
         self.client.force_authenticate(user=self.contractor)
 
         response = self.client.post(
-            reverse("my-applications"), {"answers": []}, format="json"
+            reverse("my-applications"),
+            {
+                "city": "Warszawa",
+                "service_radius_km": 25,
+                "description": "Naprawy",
+                "answers": [],
+            },
+            format="json",
         )
 
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("answers", response.data)
 
     def test_consultant_can_approve_application(self):
-        application = ContractorApplication.objects.create(
+        application = self.make_application(
             contractor=self.contractor,
             city="Warszawa",
             service_radius_km=25,
@@ -110,7 +126,7 @@ class ContractorVerificationApiTests(APITestCase):
 
         response = self.client.patch(
             reverse("review-application", args=[application.pk]),
-            {"status": "approved", "review_note": "Weryfikacja poprawna."},
+            {"status": "APPROVED", "review_note": "Weryfikacja poprawna."},
         )
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
@@ -135,34 +151,32 @@ class ContractorVerificationApiTests(APITestCase):
         )
 
     def test_contractor_cannot_review_application(self):
-        application = ContractorApplication.objects.create(contractor=self.contractor)
+        application = self.make_application(contractor=self.contractor)
         self.client.force_authenticate(user=self.contractor)
 
         response = self.client.patch(
-            reverse("review-application", args=[application.pk]), {"status": "approved"}
+            reverse("review-application", args=[application.pk]), {"status": "APPROVED"}
         )
 
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
     def test_rejected_application_does_not_grant_contractor_role(self):
-        application = ContractorApplication.objects.create(contractor=self.contractor)
+        application = self.make_application(contractor=self.contractor)
         self.client.force_authenticate(user=self.consultant)
 
         response = self.client.patch(
             reverse("review-application", args=[application.pk]),
-            {"status": "rejected"},
+            {"status": "REJECTED"},
         )
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertFalse(self.contractor.has_role(Role.Code.CONTRACTOR))
 
     def test_consultant_sees_newest_applications_first(self):
-        older_application = ContractorApplication.objects.create(
+        older_application = self.make_application(
             contractor=self.contractor, status=ContractorApplication.Status.REJECTED
         )
-        newer_application = ContractorApplication.objects.create(
-            contractor=self.contractor
-        )
+        newer_application = self.make_application(contractor=self.contractor)
         self.client.force_authenticate(user=self.consultant)
 
         response = self.client.get(reverse("verification-applications"))
@@ -176,6 +190,9 @@ class ContractorVerificationApiTests(APITestCase):
             [
                 ContractorApplication(
                     contractor=self.contractor,
+                    city="Warszawa",
+                    service_radius_km=25,
+                    description="Naprawy",
                     status=ContractorApplication.Status.REJECTED,
                 )
                 for _ in range(21)
@@ -191,12 +208,12 @@ class ContractorVerificationApiTests(APITestCase):
         self.assertIsNotNone(response.data["next"])
 
     def test_application_cannot_be_reviewed_twice(self):
-        application = ContractorApplication.objects.create(contractor=self.contractor)
+        application = self.make_application(contractor=self.contractor)
         self.client.force_authenticate(user=self.consultant)
         review_url = reverse("review-application", args=[application.pk])
 
-        first_response = self.client.patch(review_url, {"status": "approved"})
-        second_response = self.client.patch(review_url, {"status": "rejected"})
+        first_response = self.client.patch(review_url, {"status": "APPROVED"})
+        second_response = self.client.patch(review_url, {"status": "REJECTED"})
 
         self.assertEqual(first_response.status_code, status.HTTP_200_OK)
         self.assertEqual(second_response.status_code, status.HTTP_400_BAD_REQUEST)
@@ -238,11 +255,11 @@ class ContractorVerificationApiTests(APITestCase):
         )
 
     def test_consultant_can_revoke_approval_and_user_can_reapply(self):
-        application = ContractorApplication.objects.create(contractor=self.contractor)
+        application = self.make_application(contractor=self.contractor)
         self.client.force_authenticate(user=self.consultant)
         self.client.patch(
             reverse("review-application", args=[application.pk]),
-            {"status": "approved", "review_note": "OK"},
+            {"status": "APPROVED", "review_note": "OK"},
         )
         response = self.client.patch(
             reverse("revoke-application", args=[application.pk]),
@@ -253,6 +270,8 @@ class ContractorVerificationApiTests(APITestCase):
         self.assertEqual(application.status, ContractorApplication.Status.REVOKED)
         self.assertEqual(application.review_note, "OK")
         self.assertEqual(application.revoked_by, self.consultant)
+        self.assertEqual(response.data["revoked_by"], self.consultant.get_full_name())
+        self.assertEqual(response.data["reviewed_by"], self.consultant.get_full_name())
         self.assertIsNotNone(application.revoked_at)
         self.assertFalse(self.contractor.has_role(Role.Code.CONTRACTOR))
         self.assertTrue(self.contractor.has_role(Role.Code.CLIENT))
@@ -271,7 +290,7 @@ class ContractorVerificationApiTests(APITestCase):
         self.assertEqual(response.status_code, 201)
 
     def test_revocation_requires_consultant_approved_status_and_reason(self):
-        application = ContractorApplication.objects.create(contractor=self.contractor)
+        application = self.make_application(contractor=self.contractor)
         url = reverse("revoke-application", args=[application.pk])
         self.client.force_authenticate(user=self.contractor)
         self.assertEqual(
@@ -286,7 +305,7 @@ class ContractorVerificationApiTests(APITestCase):
             self.client.patch(url, {"revocation_note": "Powód"}).status_code, 400
         )
         self.client.patch(
-            reverse("review-application", args=[application.pk]), {"status": "approved"}
+            reverse("review-application", args=[application.pk]), {"status": "APPROVED"}
         )
         self.assertEqual(
             self.client.patch(url, {"revocation_note": " "}).status_code, 400
@@ -300,43 +319,80 @@ class ContractorVerificationApiTests(APITestCase):
         )
 
     def test_revoked_application_can_be_approved_again(self):
-        application = ContractorApplication.objects.create(
+        application = self.make_application(
             contractor=self.contractor,
             status=ContractorApplication.Status.REVOKED,
             city="Warszawa",
             description="Naprawy",
             service_radius_km=20,
             revocation_note="Ponowna ocena",
+            revoked_at=timezone.now(),
+            revoked_by=self.consultant,
         )
         self.client.force_authenticate(user=self.contractor)
         url = reverse("review-application", args=[application.pk])
         self.assertEqual(
-            self.client.patch(url, {"status": "approved"}).status_code, 403
+            self.client.patch(url, {"status": "APPROVED"}).status_code, 403
         )
         self.client.force_authenticate(user=self.consultant)
         self.assertEqual(
-            self.client.patch(url, {"status": "rejected"}).status_code, 400
+            self.client.patch(url, {"status": "REJECTED"}).status_code, 400
         )
         self.assertEqual(
-            self.client.patch(url, {"status": "approved"}).status_code, 200
+            self.client.patch(url, {"status": "APPROVED"}).status_code, 200
         )
         application.refresh_from_db()
         self.assertEqual(application.status, ContractorApplication.Status.APPROVED)
-        self.assertEqual(application.revocation_note, "Ponowna ocena")
+        self.assertEqual(application.revocation_note, "")
+        self.assertIsNone(application.revoked_at)
+        self.assertIsNone(application.revoked_by)
         self.assertTrue(self.contractor.has_role(Role.Code.CONTRACTOR))
         self.assertEqual(
             ContractorProfile.objects.get(user=self.contractor).city, "Warszawa"
         )
 
     def test_cannot_restore_old_application_when_another_is_active(self):
-        application = ContractorApplication.objects.create(
+        application = self.make_application(
             contractor=self.contractor,
             status=ContractorApplication.Status.REVOKED,
         )
-        ContractorApplication.objects.create(contractor=self.contractor)
+        self.make_application(contractor=self.contractor)
         self.client.force_authenticate(user=self.consultant)
         response = self.client.patch(
-            reverse("review-application", args=[application.pk]), {"status": "approved"}
+            reverse("review-application", args=[application.pk]), {"status": "APPROVED"}
         )
         self.assertEqual(response.status_code, 400)
         self.assertFalse(self.contractor.has_role(Role.Code.CONTRACTOR))
+
+    def test_consultant_cannot_approve_own_application(self):
+        self.client.force_authenticate(user=self.consultant)
+        for application_status in [
+            ContractorApplication.Status.PENDING,
+            ContractorApplication.Status.REVOKED,
+        ]:
+            with self.subTest(status=application_status):
+                application = self.make_application(
+                    contractor=self.consultant, status=application_status
+                )
+                response = self.client.patch(
+                    reverse("review-application", args=[application.pk]),
+                    {"status": "APPROVED"},
+                )
+                self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+                application.refresh_from_db()
+                self.assertEqual(application.status, application_status)
+                self.assertIsNone(application.reviewed_at)
+                self.assertFalse(self.consultant.has_role(Role.Code.CONTRACTOR))
+                self.assertFalse(
+                    ContractorProfile.objects.filter(user=self.consultant).exists()
+                )
+
+    def test_consultant_can_filter_uppercase_status(self):
+        self.make_application(contractor=self.contractor)
+        self.client.force_authenticate(user=self.consultant)
+        response = self.client.get(
+            reverse("verification-applications"), {"status": "PENDING"}
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["count"], 1)
+        self.assertEqual(response.data["results"][0]["status"], "PENDING")
