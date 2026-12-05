@@ -1,5 +1,7 @@
 from rest_framework import serializers
 
+from orders.models import ServiceCategory
+
 from . import services
 from .models import ContractorApplication, VerificationAnswer, VerificationQuestion
 
@@ -53,6 +55,7 @@ class ContractorApplicationSerializer(serializers.ModelSerializer):
             "city",
             "service_radius_km",
             "description",
+            "service_categories",
             "reviewed_by",
             "review_note",
             "submitted_at",
@@ -65,6 +68,13 @@ class ContractorApplicationSerializer(serializers.ModelSerializer):
 
 
 class SubmitApplicationSerializer(serializers.Serializer):
+    service_categories = serializers.PrimaryKeyRelatedField(
+        queryset=ServiceCategory.objects.filter(is_active=True),
+        many=True,
+        required=True,
+        allow_empty=False,
+    )
+
     city = serializers.CharField(max_length=100)
     service_radius_km = serializers.IntegerField(min_value=1, max_value=2147483647)
     description = serializers.CharField(max_length=5000)

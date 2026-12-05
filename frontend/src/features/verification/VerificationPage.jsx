@@ -4,10 +4,10 @@ import { useAuth } from "../auth/useAuth";
 import "./VerificationPage.css";
 
 const labels = {
-    pending: "Oczekuje na weryfikację",
-    approved: "Zaakceptowane",
-    rejected: "Odrzucone",
-    revoked: "Zatwierdzenie cofnięte"
+    PENDING: "Oczekuje na weryfikację",
+    APPROVED: "Zaakceptowane",
+    REJECTED: "Odrzucone",
+    REVOKED: "Zatwierdzenie cofnięte"
 };
 const root = "/contractor-verification/";
 
@@ -26,11 +26,14 @@ function errorMessage(error) {
 export function VerificationPage({ consultant = false }) {
     const { user } = useAuth();
     const [questions, setQuestions] = useState([]);
+    const [categories, setCategories] = useState([]);
+    const [selectedCategories, setSelectedCategories] = useState([]);
+    const [categoryError, setCategoryError] = useState("");
     const [isContractor, setIsContractor] = useState(false);
     const [answers, setAnswers] = useState({});
     const [profile, setProfile] = useState({ city: "", service_radius_km: "", description: "" });
     const [applications, setApplications] = useState([]);
-    const [filter, setFilter] = useState("pending");
+    const [filter, setFilter] = useState("PENDING");
     const [page, setPage] = useState(1);
     const [pagination, setPagination] = useState({ next: null, previous: null });
     const [loading, setLoading] = useState(true);
@@ -49,13 +52,19 @@ export function VerificationPage({ consultant = false }) {
         Promise.all([
             api.get(`${root}applications/${consultant ? "" : "me/"}`, { params }),
             consultant ? Promise.resolve({ data: [] }) : api.get(`${root}questions/`),
-            consultant ? Promise.resolve({ data: {} }) : api.get("/accounts/me/")
+            consultant ? Promise.resolve({ data: {} }) : api.get("/accounts/me/"),
+            api.get("/categories/")
         ])
-            .then(([response, questionResponse, userResponse]) => {
+            .then(([response, questionResponse, userResponse, categoryResponse]) => {
                 if (cancelled) return;
                 setApplications(response.data.results);
                 setPagination({ next: response.data.next, previous: response.data.previous });
                 setQuestions(questionResponse.data);
+                setCategories(
+                    Array.isArray(categoryResponse.data)
+                        ? categoryResponse.data
+                        : categoryResponse.data.results
+                );
                 setIsContractor(
                     Boolean(
                         userResponse.data.is_contractor ||
@@ -86,14 +95,26 @@ export function VerificationPage({ consultant = false }) {
         setPage(nextPage);
     }
 
+    function toggleCategory(id) {
+        setSelectedCategories((previous) =>
+            previous.includes(id) ? previous.filter((value) => value !== id) : [...previous, id]
+        );
+        setCategoryError("");
+    }
+
     async function submit(event) {
         event.preventDefault();
+        if (!selectedCategories.length) {
+            setCategoryError("Wybierz co najmniej jedną kategorię usług.");
+            return;
+        }
         setBusy(true);
         setError("");
         setSuccess("");
         try {
             await api.post(`${root}applications/me/`, {
                 ...profile,
+                service_categories: selectedCategories,
                 city: profile.city.trim(),
                 description: profile.description.trim(),
                 service_radius_km: Number(profile.service_radius_km),
@@ -105,6 +126,8 @@ export function VerificationPage({ consultant = false }) {
                     }))
             });
             setAnswers({});
+            setSelectedCategories([]);
+            setCategoryError("");
             setPage(1);
             refresh();
             setSuccess("Zgłoszenie zostało wysłane. Konsultant sprawdzi Twoje odpowiedzi.");
@@ -127,7 +150,7 @@ export function VerificationPage({ consultant = false }) {
             setPage(1);
             refresh();
             setSuccess(
-                status === "approved"
+                status === "APPROVED"
                     ? "Zgłoszenie zaakceptowane. Użytkownik otrzymał rolę wykonawcy."
                     : "Zgłoszenie odrzucone."
             );
@@ -158,9 +181,9 @@ export function VerificationPage({ consultant = false }) {
     }
 
     if (!allowed) return <p role="alert">Ten widok jest dostępny tylko dla konsultantów.</p>;
-    const pending = applications.some((application) => application.status === "pending");
+    const pending = applications.some((application) => application.status === "PENDING");
     const approved =
-        isContractor || applications.some((application) => application.status === "approved");
+        isContractor || applications.some((application) => application.status === "APPROVED");
 
     return (
         <div className="verification-page">
@@ -180,11 +203,7 @@ export function VerificationPage({ consultant = false }) {
             {error && (
                 <div className="verification-error" role="alert">
                     {error}{" "}
-                    <button
-                        type="button"
-                        disabled={busy || loading}
-                        onClick={refresh}
-                    >
+                    <button type="button" disabled={busy || loading} onClick={refresh}>
                         Odśwież dane
                     </button>
                 </div>
@@ -231,6 +250,55 @@ export function VerificationPage({ consultant = false }) {
                                 <form onSubmit={submit}>
                                     <h3>Dane profilu wykonawcy</h3>
                                     <p>Po akceptacji te dane zostaną zapisane w Twoim profilu.</p>
+                                    <fieldset
+                                        className="verification-categories"
+                                        aria-describedby="category-help category-error"
+                                        aria-invalid={Boolean(categoryError)}
+                                    >
+                                        <legend>Kategorie usług (wymagane)</legend>
+                                        <p id="category-help" className="verification-muted">
+                                            Wybierz co najmniej jedną kategorię. Możesz zaznaczyć
+                                            kilka.
+                                        </p>
+                                        <div className="verification-category-grid">
+                                            {categories.map((category) => {
+                                                const selected = selectedCategories.includes(
+                                                    category.id
+                                                );
+                                                return (
+                                                    <button
+                                                        key={category.id}
+                                                        type="button"
+                                                        aria-pressed={selected}
+                                                        className={`verification-category ${selected ? "verification-category--selected" : ""}`}
+                                                        disabled={busy}
+                                                        onClick={() => toggleCategory(category.id)}
+                                                    >
+                                                        <span>{category.name}</span>
+                                                        <span
+                                                            className="verification-category-check"
+                                                            aria-hidden="true"
+                                                        >
+                                                            {selected ? "✓" : "+"}
+                                                        </span>
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                        {!categories.length && (
+                                            <p>
+                                                Brak dostępnych kategorii usług. Spróbuj ponownie
+                                                później.
+                                            </p>
+                                        )}
+                                        <p
+                                            id="category-error"
+                                            className="verification-category-error"
+                                            role={categoryError ? "alert" : undefined}
+                                        >
+                                            {categoryError}
+                                        </p>
+                                    </fieldset>
                                     <label>
                                         Miasto (wymagane)
                                         <input
@@ -305,7 +373,7 @@ export function VerificationPage({ consultant = false }) {
                                     ))}
                                     <button
                                         className="verification-primary"
-                                        disabled={busy}
+                                        disabled={busy || !categories.length}
                                         type="submit"
                                     >
                                         {busy ? "Wysyłanie…" : "Wyślij zgłoszenie"}
@@ -356,6 +424,19 @@ export function VerificationPage({ consultant = false }) {
                                             ? `${application.service_radius_km} km`
                                             : "Nie podano"}
                                     </dd>
+                                    <dt>Kategorie usług</dt>
+                                    <dd>
+                                        {application.service_categories?.length
+                                            ? application.service_categories
+                                                  .map(
+                                                      (id) =>
+                                                          categories.find(
+                                                              (category) => category.id === id
+                                                          )?.name || `Kategoria #${id}`
+                                                  )
+                                                  .join(", ")
+                                            : "Nie podano"}
+                                    </dd>
                                     <dt>Opis usług</dt>
                                     <dd>{application.description || "Nie podano"}</dd>
                                 </dl>
@@ -391,7 +472,7 @@ export function VerificationPage({ consultant = false }) {
                                         Powód: {application.revocation_note}
                                     </p>
                                 )}
-                                {consultant && application.status === "approved" && (
+                                {consultant && application.status === "APPROVED" && (
                                     <form
                                         className="verification-review"
                                         onSubmit={(event) => revoke(event, application)}
@@ -426,7 +507,7 @@ export function VerificationPage({ consultant = false }) {
                                         </button>
                                     </form>
                                 )}
-                                {consultant && application.status === "revoked" && (
+                                {consultant && application.status === "REVOKED" && (
                                     <div className="verification-review">
                                         <p>
                                             Ponowna akceptacja przywróci użytkownikowi rolę
@@ -436,13 +517,13 @@ export function VerificationPage({ consultant = false }) {
                                             type="button"
                                             className="verification-primary"
                                             disabled={busy}
-                                            onClick={() => review(application, "approved")}
+                                            onClick={() => review(application, "APPROVED")}
                                         >
                                             Zaakceptuj ponownie
                                         </button>
                                     </div>
                                 )}
-                                {consultant && application.status === "pending" && (
+                                {consultant && application.status === "PENDING" && (
                                     <div className="verification-review">
                                         <label htmlFor={`note-${application.id}`}>
                                             Uwagi dla zgłaszającego (opcjonalne)
@@ -464,7 +545,7 @@ export function VerificationPage({ consultant = false }) {
                                                 type="button"
                                                 className="verification-primary"
                                                 disabled={busy}
-                                                onClick={() => review(application, "approved")}
+                                                onClick={() => review(application, "APPROVED")}
                                             >
                                                 Zaakceptuj
                                             </button>
@@ -472,7 +553,7 @@ export function VerificationPage({ consultant = false }) {
                                                 type="button"
                                                 className="verification-reject"
                                                 disabled={busy}
-                                                onClick={() => review(application, "rejected")}
+                                                onClick={() => review(application, "REJECTED")}
                                             >
                                                 Odrzuć
                                             </button>

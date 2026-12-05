@@ -2,7 +2,7 @@ from django.urls import path
 
 from .views import (
     ChangePasswordView,
-    ContractorProfileUpdateView,
+    ContractorProfileView,
     LoginView,
     LogoutView,
     RegisterView,
@@ -18,7 +18,7 @@ urlpatterns = [
     path("me/update/", UserUpdateView.as_view(), name="user-update"),
     path(
         "me/contractor-profile/",
-        ContractorProfileUpdateView.as_view(),
+        ContractorProfileView.as_view(),
         name="contractor-profile-update",
     ),
     path("change-password/", ChangePasswordView.as_view(), name="change-password"),

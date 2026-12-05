@@ -3,6 +3,8 @@ from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
+from orders.models import ServiceCategory
+
 from .models import ContractorProfile, Role, User
 
 
@@ -45,11 +47,32 @@ class UserUpdateSerializer(serializers.ModelSerializer):
         fields = ["phone_number"]
 
 
+class ContractorProfileSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ContractorProfile
+        fields = [
+            "id",
+            "user",
+            "description",
+            "city",
+            "service_radius_km",
+            "service_categories",
+        ]
+        read_only_fields = fields
+
+
 class ContractorProfileUpdateSerializer(serializers.ModelSerializer):
+    service_categories = serializers.PrimaryKeyRelatedField(
+        queryset=ServiceCategory.objects.filter(is_active=True),
+        many=True,
+        required=True,
+        allow_empty=False,
+    )
+
     class Meta:
         model = ContractorProfile
 
-        fields = ["description", "city", "service_radius_km"]
+        fields = ["description", "city", "service_radius_km", "service_categories"]
 
 
 class RegisterSerializer(serializers.ModelSerializer):

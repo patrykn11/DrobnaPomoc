@@ -19,7 +19,9 @@ def _check_consultant(consultant, contractor_id):
 
 
 @transaction.atomic
-def submit_application(*, contractor, answers, city, service_radius_km, description):
+def submit_application(
+    *, contractor, answers, city, service_radius_km, description, service_categories
+):
     _lock_contractor(contractor.pk)
     applications = ContractorApplication.objects.filter(contractor=contractor)
     if applications.filter(status=ContractorApplication.Status.APPROVED).exists():
@@ -32,6 +34,7 @@ def submit_application(*, contractor, answers, city, service_radius_km, descript
         service_radius_km=service_radius_km,
         description=description,
     )
+    application.service_categories.set(service_categories)
     VerificationAnswer.objects.bulk_create(
         [
             VerificationAnswer(
@@ -86,7 +89,7 @@ def review_application(*, application, consultant, status, review_note=""):
         update_fields.extend(["revoked_at", "revoked_by", "revocation_note"])
     application.save(update_fields=update_fields)
     if status == statuses.APPROVED:
-        ContractorProfile.objects.update_or_create(
+        profile, _ = ContractorProfile.objects.update_or_create(
             user_id=application.contractor_id,
             defaults={
                 "city": application.city,
@@ -94,6 +97,7 @@ def review_application(*, application, consultant, status, review_note=""):
                 "description": application.description,
             },
         )
+        profile.service_categories.set(application.service_categories.all())
         application.contractor.roles.add(
             Role.objects.get_or_create(code=Role.Code.CONTRACTOR)[0]
         )

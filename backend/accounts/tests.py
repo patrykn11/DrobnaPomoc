@@ -226,6 +226,38 @@ class ProfileUpdateApiTests(APITestCase):
             user=self.user, city="Warszawa", description="Opis", service_radius_km=10
         )
 
+    def test_get_contractor_profile_returns_only_own_profile(self):
+        from orders.models import ServiceCategory
+
+        profile = self.make_contractor()
+        category = ServiceCategory.objects.get(name="Hydraulika")
+        profile.service_categories.set([category])
+        other = get_user_model().objects.create_user(
+            username="other", email="other@example.com"
+        )
+        ContractorProfile.objects.create(user=other, city="Kraków")
+        response = self.client.get(
+            reverse("contractor-profile-update"), {"user": other.pk}
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["id"], profile.pk)
+        self.assertEqual(response.data["user"], self.user.pk)
+        self.assertEqual(response.data["city"], "Warszawa")
+        self.assertEqual(response.data["service_categories"], [category.pk])
+
+    def test_get_contractor_profile_requires_role_and_authentication(self):
+        response = self.client.get(reverse("contractor-profile-update"))
+        self.assertEqual(response.status_code, 403)
+        self.client.force_authenticate(user=None)
+        response = self.client.get(reverse("contractor-profile-update"))
+        self.assertEqual(response.status_code, 401)
+
+    def test_get_contractor_profile_returns_404_when_missing(self):
+        role, _ = Role.objects.get_or_create(code=Role.Code.CONTRACTOR)
+        self.user.roles.add(role)
+        response = self.client.get(reverse("contractor-profile-update"))
+        self.assertEqual(response.status_code, 404)
+
     def test_contractor_can_partially_update_own_profile(self):
         profile = self.make_contractor()
         other = get_user_model().objects.create_user(
@@ -288,6 +320,42 @@ class ProfileUpdateApiTests(APITestCase):
         self.assertFalse(
             get_user_model().objects.filter(username="invalid-phone").exists()
         )
+
+    def test_profile_categories_reject_empty_inactive_and_unknown_ids(self):
+        from orders.models import ServiceCategory
+
+        profile = self.make_contractor()
+        category = ServiceCategory.objects.get(name="Hydraulika")
+        profile.service_categories.set([category])
+        inactive = ServiceCategory.objects.create(name="Nieaktywna", is_active=False)
+        for categories in [[], [inactive.pk], [99999999]]:
+            with self.subTest(categories=categories):
+                response = self.client.patch(
+                    reverse("contractor-profile-update"),
+                    {"service_categories": categories},
+                    format="json",
+                )
+                self.assertEqual(response.status_code, 400)
+                self.assertIn("service_categories", response.data)
+                self.assertEqual(list(profile.service_categories.all()), [category])
+
+    def test_profile_categories_can_be_updated_or_omitted(self):
+        from orders.models import ServiceCategory
+
+        profile = self.make_contractor()
+        category = ServiceCategory.objects.get(name="Hydraulika")
+        response = self.client.patch(
+            reverse("contractor-profile-update"),
+            {"service_categories": [category.pk]},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(list(profile.service_categories.all()), [category])
+        response = self.client.patch(
+            reverse("contractor-profile-update"), {"city": "Gdańsk"}
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(list(profile.service_categories.all()), [category])
 
 
 class UserAdminRoleTests(TestCase):

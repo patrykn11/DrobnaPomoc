@@ -62,5 +62,9 @@ class ContractorProfile(models.Model):
         null=True, blank=True, validators=[MinValueValidator(1)]
     )
 
+    service_categories = models.ManyToManyField(
+        "orders.ServiceCategory", related_name="contractor_profile", blank=True
+    )
+
     def __str__(self):
         return f"Profil wykonawcy: {self.user}"

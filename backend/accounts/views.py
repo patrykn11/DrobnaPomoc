@@ -11,6 +11,7 @@ from .models import ContractorProfile
 from .permissions import IsContractor
 from .serializers import (
     ChangePasswordSerializer,
+    ContractorProfileSerializer,
     ContractorProfileUpdateSerializer,
     LoginSerializer,
     RegisterSerializer,
@@ -122,8 +123,15 @@ class UserUpdateView(APIView):
         return Response(serializer.data)
 
 
-class ContractorProfileUpdateView(APIView):
+class ContractorProfileView(APIView):
     permission_classes = [IsAuthenticated, IsContractor]
+
+    def get(self, request):
+        profile = get_object_or_404(
+            ContractorProfile.objects.prefetch_related("service_categories"),
+            user=request.user,
+        )
+        return Response(ContractorProfileSerializer(profile).data)
 
     def patch(self, request):
 

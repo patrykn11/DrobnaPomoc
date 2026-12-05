@@ -28,7 +28,7 @@ class MyApplicationsView(APIView):
         applications = (
             ContractorApplication.objects.filter(contractor=request.user)
             .select_related("contractor", "reviewed_by", "revoked_by")
-            .prefetch_related("answers")
+            .prefetch_related("answers", "service_categories")
         )
         paginator = ApplicationPagination()
         page = paginator.paginate_queryset(applications, request, view=self)
@@ -57,7 +57,7 @@ class ConsultantApplicationsView(APIView):
             ContractorApplication.objects.select_related(
                 "contractor", "reviewed_by", "revoked_by"
             )
-            .prefetch_related("answers")
+            .prefetch_related("answers", "service_categories")
             .order_by("-submitted_at", "-id")
         )
 

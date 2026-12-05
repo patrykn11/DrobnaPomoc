@@ -5,6 +5,7 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 
 from accounts.models import ContractorProfile, Role
+from orders.models import ServiceCategory
 
 from .models import ContractorApplication, VerificationAnswer, VerificationQuestion
 from .permissions import IsApprovedContractor
@@ -32,6 +33,7 @@ class ContractorVerificationApiTests(APITestCase):
             email="contractor@example.com",
             password="haslo123",
         )
+        self.category = ServiceCategory.objects.get(name="Hydraulika")
         self.question = VerificationQuestion.objects.create(
             text="Jakie masz doświadczenie?", created_by=self.admin
         )
@@ -39,7 +41,9 @@ class ContractorVerificationApiTests(APITestCase):
     def make_application(self, **kwargs):
         data = {"city": "Warszawa", "service_radius_km": 25, "description": "Naprawy"}
         data.update(kwargs)
-        return ContractorApplication.objects.create(**data)
+        application = ContractorApplication.objects.create(**data)
+        application.service_categories.set([self.category])
+        return application
 
     def test_consultant_cannot_create_question(self):
         self.client.force_authenticate(user=self.consultant)
@@ -79,6 +83,7 @@ class ContractorVerificationApiTests(APITestCase):
                 "city": "Warszawa",
                 "service_radius_km": 25,
                 "description": "Drobne naprawy",
+                "service_categories": [self.category.pk],
                 "answers": [
                     {
                         "question": self.question.pk,
@@ -94,6 +99,7 @@ class ContractorVerificationApiTests(APITestCase):
         answer = VerificationAnswer.objects.get(application=application)
         self.assertEqual(answer.question_text, self.question.text)
         self.assertEqual(application.status, ContractorApplication.Status.PENDING)
+        self.assertEqual(list(application.service_categories.all()), [self.category])
         self.assertEqual(application.city, "Warszawa")
         self.assertEqual(application.service_radius_km, 25)
         self.assertEqual(application.description, "Drobne naprawy")
@@ -107,6 +113,7 @@ class ContractorVerificationApiTests(APITestCase):
                 "city": "Warszawa",
                 "service_radius_km": 25,
                 "description": "Naprawy",
+                "service_categories": [self.category.pk],
                 "answers": [],
             },
             format="json",
@@ -136,6 +143,7 @@ class ContractorVerificationApiTests(APITestCase):
         self.assertIsNotNone(application.reviewed_at)
         self.assertTrue(ContractorProfile.objects.filter(user=self.contractor).exists())
         profile = ContractorProfile.objects.get(user=self.contractor)
+        self.assertEqual(list(profile.service_categories.all()), [self.category])
         self.assertEqual(profile.city, "Warszawa")
         self.assertEqual(profile.service_radius_km, 25)
         self.assertEqual(profile.description, "Drobne naprawy")
@@ -241,6 +249,7 @@ class ContractorVerificationApiTests(APITestCase):
         response = self.client.post(
             reverse("my-applications"),
             {
+                "service_categories": [self.category.pk],
                 "answers": answers,
                 "city": "Warszawa",
                 "description": "Naprawy",
@@ -283,6 +292,7 @@ class ContractorVerificationApiTests(APITestCase):
                 "city": "Warszawa",
                 "service_radius_km": 10,
                 "description": "Naprawy",
+                "service_categories": [self.category.pk],
                 "answers": [{"question": self.question.pk, "answer": "Doświadczenie"}],
             },
             format="json",
@@ -396,3 +406,26 @@ class ContractorVerificationApiTests(APITestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["count"], 1)
         self.assertEqual(response.data["results"][0]["status"], "PENDING")
+
+    def test_submit_requires_nonempty_active_service_categories(self):
+        self.client.force_authenticate(user=self.contractor)
+        inactive = ServiceCategory.objects.create(name="Nieaktywna", is_active=False)
+        data = {
+            "city": "Warszawa",
+            "service_radius_km": 25,
+            "description": "Naprawy",
+            "answers": [{"question": self.question.pk, "answer": "Doświadczenie"}],
+        }
+        for categories in [None, [], [inactive.pk], [99999999]]:
+            with self.subTest(categories=categories):
+                payload = dict(data)
+                if categories is not None:
+                    payload["service_categories"] = categories
+                response = self.client.post(
+                    reverse("my-applications"), payload, format="json"
+                )
+                self.assertEqual(response.status_code, 400)
+                self.assertIn("service_categories", response.data)
+        self.assertFalse(
+            ContractorApplication.objects.filter(contractor=self.contractor).exists()
+        )

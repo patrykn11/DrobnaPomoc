@@ -63,6 +63,9 @@ class ContractorApplication(models.Model):
         related_name="revoked_contractor_applications",
     )
     revocation_note = models.TextField(blank=True)
+    service_categories = models.ManyToManyField(
+        "orders.ServiceCategory", related_name="contractor_profiles", blank=True
+    )
 
     class Meta:
         ordering = ["-submitted_at"]

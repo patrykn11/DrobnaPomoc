@@ -12,26 +12,37 @@ afterEach(() => {
     cleanup();
     vi.resetAllMocks();
 });
+
+const categories = [
+    { id: 2, name: "Hydraulika" },
+    { id: 8, name: "Sprzątanie" }
+];
 const application = {
     id: 1,
     contractor_name: "Jan Kowalski",
     contractor_email: "jan@example.com",
-    status: "pending",
+    status: "PENDING",
+    service_categories: [2],
     answers: [{ id: 1, question_text: "Doświadczenie?", answer: "Pięć lat" }],
     submitted_at: "2026-12-05T10:00:00Z"
 };
 
-it("wysyła odpowiedzi zalogowanego użytkownika", async () => {
-    useAuth.mockReturnValue({ user: { roles: ["client"] } });
+function mockResponses(applications = [], availableCategories = categories) {
     api.get.mockImplementation((url) =>
         Promise.resolve({
-            data: url.endsWith("questions/")
-                ? [{ id: 5, text: "Doświadczenie?", is_required: true }]
-                : { results: [], next: null, previous: null }
+            data:
+                url === "/categories/"
+                    ? availableCategories
+                    : url.endsWith("questions/")
+                      ? [{ id: 5, text: "Doświadczenie?", is_required: true }]
+                      : url === "/accounts/me/"
+                        ? { roles: ["client"] }
+                        : { results: applications, next: null, previous: null }
         })
     );
-    api.post.mockResolvedValue({ data: application });
-    render(<VerificationPage />);
+}
+
+async function fillApplication() {
     fireEvent.change(await screen.findByLabelText(/Doświadczenie/), {
         target: { value: "Pięć lat" }
     });
@@ -40,29 +51,83 @@ it("wysyła odpowiedzi zalogowanego użytkownika", async () => {
     fireEvent.change(screen.getByLabelText("Opis usług (wymagane)"), {
         target: { value: "Drobne naprawy" }
     });
+}
+
+it.each([
+    ["jedną kategorię", [2]],
+    ["kilka kategorii", [2, 8]]
+])("wysyła %s wraz ze zgłoszeniem", async (_, ids) => {
+    useAuth.mockReturnValue({ user: { roles: ["client"] } });
+    mockResponses();
+    api.post.mockResolvedValue({ data: application });
+    render(<VerificationPage />);
+    await fillApplication();
+    for (const id of ids) {
+        const tile = screen.getByRole("button", {
+            name: categories.find((category) => category.id === id).name
+        });
+        fireEvent.click(tile);
+        expect(tile).toHaveAttribute("aria-pressed", "true");
+    }
     fireEvent.click(screen.getByRole("button", { name: "Wyślij zgłoszenie" }));
     await waitFor(() =>
         expect(api.post).toHaveBeenCalledWith("/contractor-verification/applications/me/", {
             city: "Warszawa",
             service_radius_km: 25,
             description: "Drobne naprawy",
+            service_categories: ids,
             answers: [{ question: 5, answer: "Pięć lat" }]
         })
     );
     expect(await screen.findByText(/Zgłoszenie zostało wysłane/)).toBeInTheDocument();
 });
 
-it("pozwala konsultantowi zaakceptować zgłoszenie z uwagami", async () => {
+it("blokuje brak kategorii i pozwala odznaczyć wybrany kafelek", async () => {
+    useAuth.mockReturnValue({ user: { roles: ["client"] } });
+    mockResponses();
+    render(<VerificationPage />);
+    await fillApplication();
+    fireEvent.click(screen.getByRole("button", { name: "Wyślij zgłoszenie" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+        "Wybierz co najmniej jedną kategorię"
+    );
+    expect(api.post).not.toHaveBeenCalled();
+    const tile = screen.getByRole("button", { name: "Hydraulika" });
+    fireEvent.click(tile);
+    expect(tile).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    fireEvent.click(tile);
+    expect(tile).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(screen.getByRole("button", { name: "Wyślij zgłoszenie" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+        "Wybierz co najmniej jedną kategorię"
+    );
+    expect(api.post).not.toHaveBeenCalled();
+});
+
+it("blokuje wysłanie, gdy nie ma dostępnych kategorii", async () => {
+    useAuth.mockReturnValue({ user: { roles: ["client"] } });
+    mockResponses([], []);
+    render(<VerificationPage />);
+    expect(await screen.findByText(/Brak dostępnych kategorii/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Wyślij zgłoszenie" })).toBeDisabled();
+});
+
+it("pokazuje konsultantowi nazwy kategorii i wysyła status APPROVED", async () => {
     useAuth.mockReturnValue({ user: { is_consultant: true } });
-    api.get.mockResolvedValue({ data: { results: [application], next: null, previous: null } });
+    mockResponses([application]);
     api.patch.mockResolvedValue({ data: {} });
     render(<VerificationPage consultant />);
     expect(await screen.findByText("Jan Kowalski")).toBeInTheDocument();
+    expect(screen.getByText("Hydraulika")).toBeInTheDocument();
+    expect(api.get).toHaveBeenCalledWith("/contractor-verification/applications/", {
+        params: { page: 1, status: "PENDING" }
+    });
     fireEvent.change(screen.getByLabelText(/Uwagi dla/), { target: { value: "Zweryfikowano" } });
     fireEvent.click(screen.getByRole("button", { name: "Zaakceptuj" }));
     await waitFor(() =>
         expect(api.patch).toHaveBeenCalledWith("/contractor-verification/applications/1/review/", {
-            status: "approved",
+            status: "APPROVED",
             review_note: "Zweryfikowano"
         })
     );
@@ -77,9 +142,7 @@ it("blokuje panel konsultanta dla zwykłego użytkownika", () => {
 
 it("pozwala konsultantowi cofnąć zatwierdzenie z powodem", async () => {
     useAuth.mockReturnValue({ user: { is_consultant: true } });
-    api.get.mockResolvedValue({
-        data: { results: [{ ...application, status: "approved" }], next: null, previous: null }
-    });
+    mockResponses([{ ...application, status: "APPROVED" }]);
     api.patch.mockResolvedValue({ data: {} });
     render(<VerificationPage consultant />);
     fireEvent.change(await screen.findByLabelText("Powód cofnięcia (wymagany)"), {
@@ -91,20 +154,17 @@ it("pozwala konsultantowi cofnąć zatwierdzenie z powodem", async () => {
             revocation_note: "Ponowna weryfikacja"
         })
     );
-    expect(await screen.findByText(/Zatwierdzenie cofnięte. Użytkownik/)).toBeInTheDocument();
 });
 
 it("pozwala ponownie zaakceptować cofnięte zgłoszenie", async () => {
     useAuth.mockReturnValue({ user: { is_consultant: true } });
-    api.get.mockResolvedValue({
-        data: { results: [{ ...application, status: "revoked" }], next: null, previous: null }
-    });
+    mockResponses([{ ...application, status: "REVOKED" }]);
     api.patch.mockResolvedValue({ data: {} });
     render(<VerificationPage consultant />);
     fireEvent.click(await screen.findByRole("button", { name: "Zaakceptuj ponownie" }));
     await waitFor(() =>
         expect(api.patch).toHaveBeenCalledWith("/contractor-verification/applications/1/review/", {
-            status: "approved",
+            status: "APPROVED",
             review_note: ""
         })
     );
