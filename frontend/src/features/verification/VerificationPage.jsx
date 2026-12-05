@@ -45,8 +45,6 @@ export function VerificationPage({ consultant = false }) {
     useEffect(() => {
         if (!allowed) return;
         let cancelled = false;
-        setLoading(true);
-        setError("");
         const params = { page, ...(consultant && filter ? { status: filter } : {}) };
         Promise.all([
             api.get(`${root}applications/${consultant ? "" : "me/"}`, { params }),
@@ -76,6 +74,18 @@ export function VerificationPage({ consultant = false }) {
         };
     }, [consultant, filter, page, reload, allowed]);
 
+    function refresh() {
+        setLoading(true);
+        setError("");
+        setReload((value) => value + 1);
+    }
+
+    function changePage(nextPage) {
+        setLoading(true);
+        setError("");
+        setPage(nextPage);
+    }
+
     async function submit(event) {
         event.preventDefault();
         setBusy(true);
@@ -96,7 +106,7 @@ export function VerificationPage({ consultant = false }) {
             });
             setAnswers({});
             setPage(1);
-            setReload((value) => value + 1);
+            refresh();
             setSuccess("Zgłoszenie zostało wysłane. Konsultant sprawdzi Twoje odpowiedzi.");
         } catch (failure) {
             setError(errorMessage(failure));
@@ -115,7 +125,7 @@ export function VerificationPage({ consultant = false }) {
                 review_note: notes[application.id] || ""
             });
             setPage(1);
-            setReload((value) => value + 1);
+            refresh();
             setSuccess(
                 status === "approved"
                     ? "Zgłoszenie zaakceptowane. Użytkownik otrzymał rolę wykonawcy."
@@ -138,7 +148,7 @@ export function VerificationPage({ consultant = false }) {
                 revocation_note: notes[application.id]?.trim()
             });
             setPage(1);
-            setReload((value) => value + 1);
+            refresh();
             setSuccess("Zatwierdzenie cofnięte. Użytkownik utracił rolę wykonawcy.");
         } catch (failure) {
             setError(errorMessage(failure));
@@ -173,7 +183,7 @@ export function VerificationPage({ consultant = false }) {
                     <button
                         type="button"
                         disabled={busy || loading}
-                        onClick={() => setReload((value) => value + 1)}
+                        onClick={refresh}
                     >
                         Odśwież dane
                     </button>
@@ -186,6 +196,8 @@ export function VerificationPage({ consultant = false }) {
                         value={filter}
                         disabled={busy}
                         onChange={(event) => {
+                            setLoading(true);
+                            setError("");
                             setFilter(event.target.value);
                             setPage(1);
                         }}
@@ -473,14 +485,14 @@ export function VerificationPage({ consultant = false }) {
                             <nav className="verification-actions" aria-label="Strony zgłoszeń">
                                 <button
                                     disabled={!pagination.previous || busy}
-                                    onClick={() => setPage(page - 1)}
+                                    onClick={() => changePage(page - 1)}
                                 >
                                     Poprzednia
                                 </button>
                                 <span>Strona {page}</span>
                                 <button
                                     disabled={!pagination.next || busy}
-                                    onClick={() => setPage(page + 1)}
+                                    onClick={() => changePage(page + 1)}
                                 >
                                     Następna
                                 </button>
