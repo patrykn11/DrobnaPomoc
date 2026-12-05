@@ -21,7 +21,7 @@ const ROLES = [
     }
 ];
 
-export function HomePage() {
+export function HomePage({ onVerification }) {
     const [selectedRole, setSelectedRole] = useState("client");
 
     return (
@@ -32,11 +32,7 @@ export function HomePage() {
                     Szybka i bezpieczna pomoc w codziennych sprawach domowych.
                 </p>
 
-                <div
-                    className="role-switcher"
-                    role="group"
-                    aria-label="Wybierz rolę użytkownika"
-                >
+                <div className="role-switcher" role="group" aria-label="Wybierz rolę użytkownika">
                     {ROLES.map((role) => {
                         const isSelected = selectedRole === role.id;
                         return (
@@ -58,27 +54,19 @@ export function HomePage() {
             <section className="home-content">
                 {selectedRole === "client" && (
                     <div className="role-view">
-                        <OrderCTA
-                            variant="client"
-                            onAction={() => {}}
-                        />
+                        <OrderCTA variant="client" onAction={() => {}} />
                     </div>
                 )}
 
                 {selectedRole === "remote_client" && (
                     <div className="role-view">
-                        <OrderCTA
-                            variant="remote_client"
-                            onAction={() => {}}
-                        />
+                        <OrderCTA variant="remote_client" onAction={() => {}} />
                     </div>
                 )}
 
                 {selectedRole === "contractor" && (
                     <div className="role-view">
-                        <ContractorOnboardingCTA
-                            onAction={() => alert("Formularz profilu wykonawcy - w przygotowaniu")}
-                        />
+                        <ContractorOnboardingCTA onAction={onVerification} />
                     </div>
                 )}
             </section>
