@@ -1,4 +1,3 @@
-from django.db import IntegrityError, transaction
 from django.shortcuts import get_object_or_404
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
@@ -44,13 +43,7 @@ class MyApplicationsView(APIView):
         )
         serializer.is_valid(raise_exception=True)
 
-        try:
-            application = serializer.save()
-        except IntegrityError:
-            return Response(
-                {"detail": "Masz już zgłoszenie oczekujące na weryfikację."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+        application = serializer.save()
 
         output = verification_serializers.ContractorApplicationSerializer(application)
         return Response(output.data, status=status.HTTP_201_CREATED)
@@ -89,16 +82,13 @@ class ConsultantApplicationsView(APIView):
 class ReviewApplicationView(APIView):
     permission_classes = [IsAuthenticated, IsConsultant]
 
-    @transaction.atomic
     def patch(self, request, pk):
-        application = get_object_or_404(
-            ContractorApplication.objects.select_for_update(), pk=pk
-        )
+        application = get_object_or_404(ContractorApplication, pk=pk)
         serializer = verification_serializers.ReviewApplicationSerializer(
             application, data=request.data, context={"request": request}
         )
         serializer.is_valid(raise_exception=True)
-        serializer.save()
+        application = serializer.save()
         return Response(
             verification_serializers.ContractorApplicationSerializer(application).data,
             status=status.HTTP_200_OK,
@@ -108,16 +98,13 @@ class ReviewApplicationView(APIView):
 class RevokeApplicationView(APIView):
     permission_classes = [IsAuthenticated, IsConsultant]
 
-    @transaction.atomic
     def patch(self, request, pk):
-        application = get_object_or_404(
-            ContractorApplication.objects.select_for_update(), pk=pk
-        )
+        application = get_object_or_404(ContractorApplication, pk=pk)
         serializer = verification_serializers.RevokeApplicationSerializer(
             application, data=request.data, context={"request": request}
         )
         serializer.is_valid(raise_exception=True)
-        serializer.save()
+        application = serializer.save()
         return Response(
             verification_serializers.ContractorApplicationSerializer(application).data
         )

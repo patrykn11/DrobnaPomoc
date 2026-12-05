@@ -23,12 +23,15 @@ class VerificationQuestion(models.Model):
         return self.text
 
 
+class Status(models.TextChoices):
+    PENDING = "PENDING", "Oczekuje na weryfikację"
+    APPROVED = "APPROVED", "Zaakceptowane"
+    REJECTED = "REJECTED", "Odrzucone"
+    REVOKED = "REVOKED", "Zatwierdzenie cofnięte"
+
+
 class ContractorApplication(models.Model):
-    class Status(models.TextChoices):
-        PENDING = "pending", "Oczekuje na weryfikację"
-        APPROVED = "approved", "Zaakceptowane"
-        REJECTED = "rejected", "Odrzucone"
-        REVOKED = "revoked", "Zatwierdzenie cofnięte"
+    Status = Status
 
     contractor = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -45,11 +48,9 @@ class ContractorApplication(models.Model):
         blank=True,
         related_name="reviewed_contractor_applications",
     )
-    city = models.CharField(max_length=100, blank=True)
-    service_radius_km = models.PositiveIntegerField(
-        null=True, blank=True, validators=[MinValueValidator(1)]
-    )
-    description = models.TextField(blank=True)
+    city = models.CharField(max_length=100)
+    service_radius_km = models.PositiveIntegerField(validators=[MinValueValidator(1)])
+    description = models.TextField()
     review_note = models.TextField(blank=True)
     submitted_at = models.DateTimeField(auto_now_add=True)
     reviewed_at = models.DateTimeField(null=True, blank=True)
@@ -68,7 +69,7 @@ class ContractorApplication(models.Model):
         constraints = [
             models.UniqueConstraint(
                 fields=["contractor"],
-                condition=Q(status="pending"),
+                condition=Q(status=Status.PENDING),
                 name="one_pending_application_per_contractor",
             )
         ]
