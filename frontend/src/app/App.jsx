@@ -7,18 +7,10 @@ import { OpenOrdersPage } from "../features/offers/pages/OpenOrdersPage";
 import { NewOrderPage } from "../features/orders/pages/NewOrderPage";
 import { OrderDetailPage } from "../features/orders/pages/OrderDetailPage";
 import { OrdersListPage } from "../features/orders/pages/OrdersListPage";
+import { VisitPage } from "../features/visits/pages/VisitPage";
 import { AppLayout } from "../layouts/AppLayout";
 import { GuestRoute, ProtectedRoute } from "./RouteGuards";
 import "./App.css";
-
-function PlaceholderPage({ title }) {
-    return (
-        <section style={{ padding: "32px" }}>
-            <h1>{title}</h1>
-            <p>Ten widok jest w przygotowaniu.</p>
-        </section>
-    );
-}
 
 export function AppRoutes() {
     return (
@@ -37,10 +29,7 @@ export function AppRoutes() {
                     {/* TODO: trasy /offers tylko dla zweryfikowanych wykonawców (feat/roles) */}
                     <Route path="/offers/open" element={<OpenOrdersPage />} />
                     <Route path="/offers/my" element={<MyOffersPage />} />
-                    <Route
-                        path="/visits/:id"
-                        element={<PlaceholderPage title="Szczegóły wizyty" />}
-                    />
+                    <Route path="/visits/:id" element={<VisitPage />} />
                 </Route>
             </Route>
 

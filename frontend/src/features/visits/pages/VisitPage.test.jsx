@@ -1,0 +1,68 @@
+import { cleanup, render, screen } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import api from "../../../shared/api/api";
+import { VisitPage } from "./VisitPage";
+
+vi.mock("../../../shared/api/api", () => ({
+    default: {
+        get: vi.fn()
+    }
+}));
+
+vi.mock("../../auth/useAuth", () => ({
+    useAuth: () => ({ user: { id: 2 } })
+}));
+
+const VISIT = {
+    id: 7,
+    order: 5,
+    category_name: "Hydraulika",
+    price: "120.00",
+    contractor: 2,
+    contractor_name: "Jan Kowalski",
+    scheduled_date: "2099-12-09",
+    code: "0427",
+    status: "SCHEDULED",
+    street: "Puławska",
+    building_number: "15",
+    apartment_number: "3",
+    postal_code: "02-515",
+    city: "Warszawa",
+    recipient_name: "",
+    recipient_phone: ""
+};
+
+function renderPage() {
+    render(
+        <MemoryRouter initialEntries={["/visits/7"]}>
+            <Routes>
+                <Route path="/visits/:id" element={<VisitPage />} />
+            </Routes>
+        </MemoryRouter>
+    );
+}
+
+describe("VisitPage", () => {
+    afterEach(() => {
+        cleanup();
+        vi.resetAllMocks();
+    });
+
+    it("pokazuje wykonawcy kod i pełny adres", async () => {
+        api.get.mockResolvedValueOnce({ data: VISIT });
+        renderPage();
+
+        expect(await screen.findByText("0427")).toBeInTheDocument();
+        expect(screen.getByText("Puławska 15/3, 02-515 Warszawa")).toBeInTheDocument();
+        expect(screen.getByRole("link", { name: "Wróć do moich ofert" })).toBeInTheDocument();
+        expect(api.get).toHaveBeenCalledWith("/visits/7/");
+    });
+
+    it("pokazuje komunikat, gdy wizyta nie istnieje lub jest cudza", async () => {
+        api.get.mockRejectedValueOnce({ response: { status: 404, data: {} } });
+        renderPage();
+
+        expect(await screen.findByRole("alert")).toHaveTextContent("Nie znaleziono wizyty");
+    });
+});
