@@ -28,6 +28,18 @@ export function Icon({ name, size = 22 }) {
                 <path d="M5.5 21a6.5 6.5 0 0 1 13 0" />
             </>
         ),
+        search: (
+            <>
+                <circle cx="11" cy="11" r="7" />
+                <path d="m20.5 20.5-4.5-4.5" />
+            </>
+        ),
+        tag: (
+            <>
+                <path d="M3.5 12.5v-9h9l8 8-9 9-8-8Z" />
+                <path d="M8 8h.01" />
+            </>
+        ),
         menu: <path d="M4 7h16M4 12h16M4 17h16" />,
         close: <path d="m6 6 12 12M18 6 6 18" />
     };

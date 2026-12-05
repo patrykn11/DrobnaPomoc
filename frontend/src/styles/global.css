@@ -36,7 +36,8 @@ body {
 
 button,
 input,
-select {
+select,
+textarea {
     font: inherit;
 }
 
@@ -44,9 +45,11 @@ button {
     cursor: pointer;
 }
 
+a:focus-visible,
 button:focus-visible,
 input:focus-visible,
-select:focus-visible {
+select:focus-visible,
+textarea:focus-visible {
     outline: 3px solid rgba(8, 111, 97, 0.22);
     outline-offset: 2px;
 }

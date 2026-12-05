@@ -1,31 +1,28 @@
-import { useState } from "react";
+import { Link } from "react-router";
 import { LoginForm } from "../components/LoginForm";
 import { RegisterForm } from "../components/RegisterForm";
 import "./AuthPage.css";
 
-export function AuthPage() {
-    const [mode, setMode] = useState("login");
+export function AuthPage({ mode = "login" }) {
     const isLogin = mode === "login";
 
     return (
         <main className="auth-page">
             <section className="auth-card">
                 <div className="auth-tabs">
-                    <button
-                        type="button"
+                    <Link
+                        to="/login"
                         className={isLogin ? "auth-tab auth-tab--active" : "auth-tab"}
-                        onClick={() => setMode("login")}
                     >
                         Logowanie
-                    </button>
+                    </Link>
 
-                    <button
-                        type="button"
+                    <Link
+                        to="/register"
                         className={!isLogin ? "auth-tab auth-tab--active" : "auth-tab"}
-                        onClick={() => setMode("register")}
                     >
                         Rejestracja
-                    </button>
+                    </Link>
                 </div>
 
                 <h1>{isLogin ? "Zaloguj się" : "Utwórz konto"}</h1>
