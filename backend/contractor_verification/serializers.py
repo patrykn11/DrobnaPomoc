@@ -37,6 +37,10 @@ class ContractorApplicationSerializer(serializers.ModelSerializer):
         source="reviewed_by.get_full_name", read_only=True, allow_null=True
     )
 
+    revoked_by = serializers.CharField(
+        source="revoked_by.get_full_name", read_only=True, allow_null=True
+    )
+
     class Meta:
         model = ContractorApplication
         fields = [

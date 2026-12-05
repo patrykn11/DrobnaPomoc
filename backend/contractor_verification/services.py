@@ -78,9 +78,13 @@ def review_application(*, application, consultant, status, review_note=""):
     application.review_note = review_note
     application.reviewed_by = consultant
     application.reviewed_at = timezone.now()
-    application.save(
-        update_fields=["status", "review_note", "reviewed_by", "reviewed_at"]
-    )
+    update_fields = ["status", "review_note", "reviewed_by", "reviewed_at"]
+    if status == statuses.APPROVED:
+        application.revoked_at = None
+        application.revoked_by = None
+        application.revocation_note = ""
+        update_fields.extend(["revoked_at", "revoked_by", "revocation_note"])
+    application.save(update_fields=update_fields)
     if status == statuses.APPROVED:
         ContractorProfile.objects.update_or_create(
             user_id=application.contractor_id,

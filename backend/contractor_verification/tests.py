@@ -1,5 +1,6 @@
 from django.contrib.auth import get_user_model
 from django.urls import reverse
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
 
@@ -19,6 +20,8 @@ class ContractorVerificationApiTests(APITestCase):
         )
         self.consultant = user_model.objects.create_user(
             username="consultant",
+            first_name="Jan",
+            last_name="Konsultant",
             email="consultant@example.com",
             password="haslo123",
         )
@@ -267,6 +270,8 @@ class ContractorVerificationApiTests(APITestCase):
         self.assertEqual(application.status, ContractorApplication.Status.REVOKED)
         self.assertEqual(application.review_note, "OK")
         self.assertEqual(application.revoked_by, self.consultant)
+        self.assertEqual(response.data["revoked_by"], self.consultant.get_full_name())
+        self.assertEqual(response.data["reviewed_by"], self.consultant.get_full_name())
         self.assertIsNotNone(application.revoked_at)
         self.assertFalse(self.contractor.has_role(Role.Code.CONTRACTOR))
         self.assertTrue(self.contractor.has_role(Role.Code.CLIENT))
@@ -321,6 +326,8 @@ class ContractorVerificationApiTests(APITestCase):
             description="Naprawy",
             service_radius_km=20,
             revocation_note="Ponowna ocena",
+            revoked_at=timezone.now(),
+            revoked_by=self.consultant,
         )
         self.client.force_authenticate(user=self.contractor)
         url = reverse("review-application", args=[application.pk])
@@ -336,7 +343,9 @@ class ContractorVerificationApiTests(APITestCase):
         )
         application.refresh_from_db()
         self.assertEqual(application.status, ContractorApplication.Status.APPROVED)
-        self.assertEqual(application.revocation_note, "Ponowna ocena")
+        self.assertEqual(application.revocation_note, "")
+        self.assertIsNone(application.revoked_at)
+        self.assertIsNone(application.revoked_by)
         self.assertTrue(self.contractor.has_role(Role.Code.CONTRACTOR))
         self.assertEqual(
             ContractorProfile.objects.get(user=self.contractor).city, "Warszawa"
