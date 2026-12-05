@@ -82,6 +82,7 @@ describe("App", () => {
         fireEvent.click(screen.getByRole("link", { name: "Złóż zlecenie" }));
         expect(await screen.findByRole("heading", { name: "Złóż zlecenie" })).toBeInTheDocument();
 
+        api.get.mockResolvedValueOnce({ data: [] });
         fireEvent.click(screen.getByRole("link", { name: "Otwarte zlecenia" }));
         expect(
             await screen.findByRole("heading", { name: "Otwarte zlecenia" })

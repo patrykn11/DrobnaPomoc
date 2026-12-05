@@ -1,0 +1,115 @@
+.offers-page {
+    display: grid;
+    gap: 24px;
+    max-width: 820px;
+    margin: 0 auto;
+    padding: 40px 24px;
+    font-size: 1.05rem;
+    line-height: 1.5;
+}
+
+.offers-page__header {
+    display: grid;
+    gap: 8px;
+}
+
+.offers-page__header h1 {
+    margin: 0;
+    font-size: 2rem;
+}
+
+.offers-page__lead {
+    margin: 0;
+    color: var(--color-muted);
+}
+
+.offers-box {
+    display: grid;
+    gap: 20px;
+    padding: 28px;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: 12px;
+}
+
+.offers-box p {
+    margin: 0;
+}
+
+.offers-list {
+    display: grid;
+    gap: 16px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.offers-card {
+    display: grid;
+    gap: 16px;
+    padding: 24px 28px;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: 12px;
+}
+
+.offers-card__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.offers-card__title {
+    margin: 0;
+    font-size: 1.3rem;
+    font-weight: 700;
+}
+
+.offers-card__city {
+    color: var(--color-muted);
+    font-weight: 600;
+}
+
+.offers-card__description {
+    margin: 0;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+}
+
+.offers-card__meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 28px;
+    margin: 0;
+}
+
+.offers-card__meta div {
+    display: flex;
+    gap: 6px;
+}
+
+.offers-card__meta dt {
+    color: var(--color-muted);
+}
+
+.offers-card__meta dt::after {
+    content: ":";
+}
+
+.offers-card__meta dd {
+    margin: 0;
+    font-weight: 600;
+}
+
+@media (max-width: 620px) {
+    .offers-page {
+        padding: 24px 16px;
+    }
+
+    .offers-box,
+    .offers-card {
+        padding: 20px;
+    }
+}
