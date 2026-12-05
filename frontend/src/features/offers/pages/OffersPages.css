@@ -140,6 +140,19 @@
     font-weight: 600;
 }
 
+.offers-confirm {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 12px;
+}
+
+.offers-confirm p {
+    margin: 0;
+    font-weight: 600;
+}
+
 @media (max-width: 620px) {
     .offers-card__footer .btn,
     .offers-notice .btn {

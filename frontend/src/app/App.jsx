@@ -2,6 +2,7 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router";
 import { AuthProvider } from "../features/auth/AuthContext";
 import { AuthPage } from "../features/auth/pages/AuthPage";
 import { HomePage } from "../features/home/pages/HomePage";
+import { MyOffersPage } from "../features/offers/pages/MyOffersPage";
 import { OpenOrdersPage } from "../features/offers/pages/OpenOrdersPage";
 import { NewOrderPage } from "../features/orders/pages/NewOrderPage";
 import { OrderDetailPage } from "../features/orders/pages/OrderDetailPage";
@@ -35,7 +36,7 @@ export function AppRoutes() {
                     <Route path="/orders/:id" element={<OrderDetailPage />} />
                     {/* TODO: trasy /offers tylko dla zweryfikowanych wykonawców (feat/roles) */}
                     <Route path="/offers/open" element={<OpenOrdersPage />} />
-                    <Route path="/offers/my" element={<PlaceholderPage title="Moje oferty" />} />
+                    <Route path="/offers/my" element={<MyOffersPage />} />
                     <Route
                         path="/visits/:id"
                         element={<PlaceholderPage title="Szczegóły wizyty" />}
