@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router";
 import { getErrorMessage } from "../../../shared/api/errors";
 import "../../../shared/components/Form.css";
 import OffersApi from "../api/offersApi";
@@ -9,6 +10,14 @@ export function OpenOrdersPage() {
     const [orders, setOrders] = useState(null);
     const [error, setError] = useState("");
     const [loadAttempt, setLoadAttempt] = useState(0);
+    const [submittedOrder, setSubmittedOrder] = useState(null);
+    const noticeRef = useRef(null);
+
+    useEffect(() => {
+        if (submittedOrder) {
+            noticeRef.current?.focus();
+        }
+    }, [submittedOrder]);
 
     useEffect(() => {
         let active = true;
@@ -37,6 +46,28 @@ export function OpenOrdersPage() {
         setError("");
         setOrders(null);
         setLoadAttempt((attempt) => attempt + 1);
+    }
+
+    function handleOfferSubmitted(order) {
+        setOrders((current) => current.filter((item) => item.id !== order.id));
+        setSubmittedOrder(order);
+    }
+
+    function renderNotice() {
+        if (!submittedOrder) {
+            return null;
+        }
+        return (
+            <div className="offers-notice" role="status" tabIndex={-1} ref={noticeRef}>
+                <p>
+                    Oferta na zlecenie „{submittedOrder.category_name}” ({submittedOrder.city})
+                    została wysłana. Zleceniodawca zobaczy ją na liście ofert.
+                </p>
+                <Link to="/offers/my" className="btn btn--secondary">
+                    Zobacz moje oferty
+                </Link>
+            </div>
+        );
     }
 
     function renderContent() {
@@ -78,7 +109,7 @@ export function OpenOrdersPage() {
             <ul className="offers-list">
                 {orders.map((order) => (
                     <li key={order.id}>
-                        <OpenOrderCard order={order} />
+                        <OpenOrderCard order={order} onOfferSubmitted={handleOfferSubmitted} />
                     </li>
                 ))}
             </ul>
@@ -95,6 +126,7 @@ export function OpenOrdersPage() {
                 </p>
             </header>
 
+            {renderNotice()}
             {renderContent()}
         </section>
     );

@@ -1,6 +1,9 @@
+import { useState } from "react";
 import { formatDate } from "../../../shared/utils/format";
+import { OfferForm } from "./OfferForm";
 
-export function OpenOrderCard({ order }) {
+export function OpenOrderCard({ order, onOfferSubmitted }) {
+    const [formOpen, setFormOpen] = useState(false);
     const headingId = `open-order-${order.id}`;
 
     return (
@@ -24,6 +27,25 @@ export function OpenOrderCard({ order }) {
                     <dd>{formatDate(order.created_at)}</dd>
                 </div>
             </dl>
+
+            {formOpen ? (
+                <OfferForm
+                    order={order}
+                    onSubmitted={onOfferSubmitted}
+                    onCancel={() => setFormOpen(false)}
+                />
+            ) : (
+                <div className="offers-card__footer">
+                    <button
+                        type="button"
+                        className="btn btn--primary"
+                        onClick={() => setFormOpen(true)}
+                        aria-describedby={headingId}
+                    >
+                        Złóż ofertę
+                    </button>
+                </div>
+            )}
         </article>
     );
 }
