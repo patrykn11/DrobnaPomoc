@@ -1,0 +1,185 @@
+import { useEffect, useState } from "react";
+import { Link, useParams } from "react-router";
+import { getErrorMessage } from "../../../shared/api/errors";
+import "../../../shared/components/Form.css";
+import { formatDate, formatPrice } from "../../../shared/utils/format";
+import { useAuth } from "../../auth/useAuth";
+import OffersApi from "../../offers/api/offersApi";
+import "./VisitPage.css";
+
+const VISIT_STATUS_LABELS = {
+    SCHEDULED: "Zaplanowana",
+    IN_PROGRESS: "W trakcie",
+    COMPLETED: "Zakończona",
+    CANCELLED: "Anulowana"
+};
+
+function formatAddress(visit) {
+    const number = visit.apartment_number
+        ? `${visit.building_number}/${visit.apartment_number}`
+        : visit.building_number;
+    return `${visit.street} ${number}, ${visit.postal_code} ${visit.city}`;
+}
+
+const CLOSED_VISIT_MESSAGES = {
+    CANCELLED: "Ta wizyta została anulowana. Kod jest już nieaktualny.",
+    COMPLETED: "Ta wizyta została zakończona. Kod nie jest już potrzebny."
+};
+
+function getBackLink(visit, isContractor) {
+    if (isContractor) {
+        return { to: "/offers/my", label: "Wróć do moich ofert" };
+    }
+    if (visit) {
+        return { to: `/orders/${visit.order}`, label: "Wróć do zlecenia" };
+    }
+    return { to: "/orders", label: "Wróć do moich zleceń" };
+}
+
+export function VisitPage() {
+    const { id } = useParams();
+    const { user } = useAuth();
+    const [attempt, setAttempt] = useState(0);
+    const [result, setResult] = useState({ key: null, visit: null, error: "", notFound: false });
+    const requestKey = `${id}:${attempt}`;
+
+    useEffect(() => {
+        let active = true;
+        const key = `${id}:${attempt}`;
+
+        OffersApi.getVisit(id)
+            .then((visit) => {
+                if (active) {
+                    setResult({ key, visit, error: "", notFound: false });
+                }
+            })
+            .catch((requestError) => {
+                if (active) {
+                    const notFound = requestError.response?.status === 404;
+                    const error = notFound
+                        ? "Nie znaleziono wizyty albo nie masz do niej dostępu."
+                        : getErrorMessage(requestError, "Nie udało się pobrać wizyty.");
+                    setResult({ key, visit: null, error, notFound });
+                }
+            });
+
+        return () => {
+            active = false;
+        };
+    }, [id, attempt]);
+
+    const loading = result.key !== requestKey;
+    const { visit, error, notFound } = result;
+    const isContractor = visit && user && visit.contractor === user.id;
+    const backLink = getBackLink(visit, isContractor);
+
+    function renderCode() {
+        const closedMessage = CLOSED_VISIT_MESSAGES[visit.status];
+        if (closedMessage) {
+            return (
+                <div className="visit-closed" role="status">
+                    {closedMessage}
+                </div>
+            );
+        }
+
+        return (
+            <div className="visit-code" aria-labelledby="visit-code-label">
+                <p className="visit-code__label" id="visit-code-label">
+                    Kod wizyty
+                </p>
+                <p className="visit-code__value">{visit.code}</p>
+                <p className="visit-code__hint">
+                    {isContractor
+                        ? "Przy drzwiach poproś o kod i sprawdź, czy jest taki sam jak tutaj."
+                        : "Gdy wykonawca przyjdzie, porównajcie kod na głos. Jeśli się nie zgadza, nie wpuszczaj tej osoby i zadzwoń do konsultanta."}
+                </p>
+            </div>
+        );
+    }
+
+    function renderContent() {
+        if (loading) {
+            return <p role="status">Ładowanie wizyty...</p>;
+        }
+
+        if (error) {
+            return (
+                <>
+                    <div className="form-alert" role="alert">
+                        {error}
+                    </div>
+                    {!notFound && (
+                        <div className="form-actions">
+                            <button
+                                type="button"
+                                className="btn btn--primary"
+                                onClick={() => setAttempt((current) => current + 1)}
+                            >
+                                Spróbuj ponownie
+                            </button>
+                        </div>
+                    )}
+                </>
+            );
+        }
+
+        return (
+            <>
+                {renderCode()}
+
+                <dl className="visit-details">
+                    <div>
+                        <dt>Status</dt>
+                        <dd>{VISIT_STATUS_LABELS[visit.status] || visit.status}</dd>
+                    </div>
+                    <div>
+                        <dt>Termin</dt>
+                        <dd>{formatDate(visit.scheduled_date)}</dd>
+                    </div>
+                    <div>
+                        <dt>Usługa</dt>
+                        <dd>{visit.category_name}</dd>
+                    </div>
+                    <div>
+                        <dt>Cena</dt>
+                        <dd>{formatPrice(visit.price)}</dd>
+                    </div>
+                    <div>
+                        <dt>Adres</dt>
+                        <dd>{formatAddress(visit)}</dd>
+                    </div>
+                    {!isContractor && (
+                        <div>
+                            <dt>Wykonawca</dt>
+                            <dd>{visit.contractor_name}</dd>
+                        </div>
+                    )}
+                    {visit.recipient_name && (
+                        <div>
+                            <dt>Odbiorca</dt>
+                            <dd>
+                                {visit.recipient_name}
+                                {visit.recipient_phone && `, tel. ${visit.recipient_phone}`}
+                            </dd>
+                        </div>
+                    )}
+                </dl>
+            </>
+        );
+    }
+
+    return (
+        <section className="visit-page">
+            <h1>Szczegóły wizyty</h1>
+            {renderContent()}
+            {!loading && (
+                <div className="form-actions">
+                    <Link to={backLink.to} className="btn btn--secondary">
+                        {backLink.label}
+                    </Link>
+                </div>
+            )}
+        </section>
+    );
+}
