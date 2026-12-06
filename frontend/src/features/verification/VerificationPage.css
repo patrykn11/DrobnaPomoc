@@ -22,53 +22,10 @@
 .verification-card h3 {
     margin-top: 0;
 }
-.verification-card form,
-.verification-card label,
+.verification-form,
 .verification-review {
     display: grid;
-    gap: 12px;
-}
-.verification-card form {
     gap: 24px;
-}
-.verification-page input,
-.verification-page textarea,
-.verification-page select {
-    font: inherit;
-    width: 100%;
-    min-width: 0;
-    border: 1px solid var(--color-border);
-    border-radius: 6px;
-    padding: 12px;
-    background: white;
-}
-.verification-page textarea {
-    resize: vertical;
-}
-.verification-page textarea:focus-visible {
-    outline: 3px solid var(--color-mint);
-    outline-offset: 2px;
-}
-.verification-page button {
-    font: inherit;
-    padding: 12px 18px;
-    border: 1px solid var(--color-border);
-    border-radius: 6px;
-    background: white;
-}
-.verification-page .verification-primary {
-    background: var(--color-primary);
-    color: white;
-    border-color: var(--color-primary);
-    font-weight: 600;
-}
-.verification-page .verification-reject {
-    color: #a12020;
-    border-color: #e4baba;
-}
-.verification-page button:disabled {
-    opacity: 0.55;
-    cursor: default;
 }
 .verification-actions,
 .verification-card-heading {
@@ -96,13 +53,11 @@
     color: #17593c;
 }
 .verification-badge--revoked,
-.verification-badge--rejected,
-.verification-error {
+.verification-badge--rejected {
     background: #fcecec;
     color: #942525;
 }
-.verification-success,
-.verification-error {
+.verification-success {
     padding: 16px;
     border-radius: 8px;
 }

@@ -52,60 +52,45 @@ it("wysyła odpowiedzi zalogowanego użytkownika", async () => {
     expect(await screen.findByText(/Zgłoszenie zostało wysłane/)).toBeInTheDocument();
 });
 
-it("pozwala konsultantowi zaakceptować zgłoszenie z uwagami", async () => {
-    useAuth.mockReturnValue({ user: { is_consultant: true } });
-    api.get.mockResolvedValue({ data: { results: [application], next: null, previous: null } });
-    api.patch.mockResolvedValue({ data: {} });
-    render(<VerificationPage consultant />);
-    expect(await screen.findByText("Jan Kowalski")).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText(/Uwagi dla/), { target: { value: "Zweryfikowano" } });
-    fireEvent.click(screen.getByRole("button", { name: "Zaakceptuj" }));
-    await waitFor(() =>
-        expect(api.patch).toHaveBeenCalledWith("/contractor-verification/applications/1/review/", {
-            status: "approved",
-            review_note: "Zweryfikowano"
+it("nie pokazuje panelu konsultanta ani nie pobiera cudzych zgłoszeń", async () => {
+    api.get.mockImplementation((url) =>
+        Promise.resolve({
+            data: url.endsWith("questions/")
+                ? []
+                : url === "/accounts/me/"
+                  ? {}
+                  : { results: [application], next: null, previous: null }
         })
     );
+    render(<VerificationPage />);
+    expect(await screen.findByRole("heading", { name: "Zgłoszenie #1" })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Status zgłoszenia")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Zaakceptuj" })).not.toBeInTheDocument();
+    expect(
+        api.get.mock.calls.some(([url]) => url === "/contractor-verification/applications/")
+    ).toBe(false);
 });
 
-it("blokuje panel konsultanta dla zwykłego użytkownika", () => {
-    useAuth.mockReturnValue({ user: { roles: ["client"] } });
-    render(<VerificationPage consultant />);
-    expect(screen.getByRole("alert")).toHaveTextContent("tylko dla konsultantów");
-    expect(api.get).not.toHaveBeenCalled();
-});
-
-it("pozwala konsultantowi cofnąć zatwierdzenie z powodem", async () => {
-    useAuth.mockReturnValue({ user: { is_consultant: true } });
-    api.get.mockResolvedValue({
-        data: { results: [{ ...application, status: "approved" }], next: null, previous: null }
-    });
-    api.patch.mockResolvedValue({ data: {} });
-    render(<VerificationPage consultant />);
-    fireEvent.change(await screen.findByLabelText("Powód cofnięcia (wymagany)"), {
-        target: { value: "Ponowna weryfikacja" }
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Cofnij zatwierdzenie" }));
-    await waitFor(() =>
-        expect(api.patch).toHaveBeenCalledWith("/contractor-verification/applications/1/revoke/", {
-            revocation_note: "Ponowna weryfikacja"
+it("łączy błąd walidacji z odpowiednim polem formularza", async () => {
+    api.get.mockImplementation((url) =>
+        Promise.resolve({
+            data: url.endsWith("questions/")
+                ? []
+                : url === "/accounts/me/"
+                  ? {}
+                  : { results: [], next: null, previous: null }
         })
     );
-    expect(await screen.findByText(/Zatwierdzenie cofnięte. Użytkownik/)).toBeInTheDocument();
-});
-
-it("pozwala ponownie zaakceptować cofnięte zgłoszenie", async () => {
-    useAuth.mockReturnValue({ user: { is_consultant: true } });
-    api.get.mockResolvedValue({
-        data: { results: [{ ...application, status: "revoked" }], next: null, previous: null }
+    api.post.mockRejectedValue({ response: { data: { city: ["Nieprawidłowe miasto."] } } });
+    render(<VerificationPage />);
+    const city = await screen.findByLabelText("Miasto (wymagane)");
+    fireEvent.change(city, { target: { value: "Warszawa" } });
+    fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "25" } });
+    fireEvent.change(screen.getByLabelText("Opis usług (wymagane)"), {
+        target: { value: "Naprawy" }
     });
-    api.patch.mockResolvedValue({ data: {} });
-    render(<VerificationPage consultant />);
-    fireEvent.click(await screen.findByRole("button", { name: "Zaakceptuj ponownie" }));
-    await waitFor(() =>
-        expect(api.patch).toHaveBeenCalledWith("/contractor-verification/applications/1/review/", {
-            status: "approved",
-            review_note: ""
-        })
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Wyślij zgłoszenie" }));
+    await waitFor(() => expect(city).toHaveAttribute("aria-invalid", "true"));
+    expect(city).toHaveAccessibleDescription("Nieprawidłowe miasto.");
+    expect(screen.getByRole("alert")).toHaveTextContent("Nieprawidłowe miasto.");
 });

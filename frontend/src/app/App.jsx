@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ConsultantVerificationPage } from "../features/verification/ConsultantVerificationPage";
 import { VerificationPage } from "../features/verification/VerificationPage";
 import { AuthProvider } from "../features/auth/AuthContext";
 import { AuthPage } from "../features/auth/pages/AuthPage";
@@ -22,7 +23,7 @@ function AppContent() {
             {page === "verification" ? (
                 <VerificationPage />
             ) : page === "consultant" ? (
-                <VerificationPage key="consultant" consultant />
+                <ConsultantVerificationPage />
             ) : (
                 <HomePage onVerification={() => setPage("verification")} />
             )}
