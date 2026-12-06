@@ -1,10 +1,13 @@
 import { useEffect, useState } from "react";
+import { onSessionExpired } from "../../shared/api/session";
 import AuthService from "./api/authApi";
 import { AuthContext } from "./context";
 
 export function AuthProvider({ children }) {
     const [user, setUser] = useState(null);
     const [isLoading, setIsLoading] = useState(true);
+
+    useEffect(() => onSessionExpired(() => setUser(null)), []);
 
     useEffect(() => {
         async function checkSession() {
