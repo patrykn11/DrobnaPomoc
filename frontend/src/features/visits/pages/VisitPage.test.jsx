@@ -59,6 +59,18 @@ describe("VisitPage", () => {
         expect(api.get).toHaveBeenCalledWith("/visits/7/");
     });
 
+    it("pokazuje zleceniodawcy wykonawcę i link do zlecenia", async () => {
+        api.get.mockResolvedValueOnce({ data: { ...VISIT, contractor: 9 } });
+        renderPage();
+
+        expect(await screen.findByText("Jan Kowalski")).toBeInTheDocument();
+        expect(screen.getByText(/porównajcie kod na głos/)).toBeInTheDocument();
+        expect(screen.getByRole("link", { name: "Wróć do zlecenia" })).toHaveAttribute(
+            "href",
+            "/orders/5"
+        );
+    });
+
     it("pokazuje komunikat, gdy wizyta nie istnieje lub jest cudza", async () => {
         api.get.mockRejectedValueOnce({ response: { status: 404, data: {} } });
         renderPage();

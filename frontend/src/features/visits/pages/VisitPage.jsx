@@ -21,41 +21,82 @@ function formatAddress(visit) {
     return `${visit.street} ${number}, ${visit.postal_code} ${visit.city}`;
 }
 
+const CLOSED_VISIT_MESSAGES = {
+    CANCELLED: "Ta wizyta została anulowana. Kod jest już nieaktualny.",
+    COMPLETED: "Ta wizyta została zakończona. Kod nie jest już potrzebny."
+};
+
+function getBackLink(visit, isContractor) {
+    if (isContractor) {
+        return { to: "/offers/my", label: "Wróć do moich ofert" };
+    }
+    if (visit) {
+        return { to: `/orders/${visit.order}`, label: "Wróć do zlecenia" };
+    }
+    return { to: "/orders", label: "Wróć do moich zleceń" };
+}
+
 export function VisitPage() {
     const { id } = useParams();
     const { user } = useAuth();
-    const [result, setResult] = useState({ id: null, visit: null, error: "" });
+    const [attempt, setAttempt] = useState(0);
+    const [result, setResult] = useState({ key: null, visit: null, error: "", notFound: false });
+    const requestKey = `${id}:${attempt}`;
 
     useEffect(() => {
         let active = true;
+        const key = `${id}:${attempt}`;
 
         OffersApi.getVisit(id)
             .then((visit) => {
                 if (active) {
-                    setResult({ id, visit, error: "" });
+                    setResult({ key, visit, error: "", notFound: false });
                 }
             })
             .catch((requestError) => {
                 if (active) {
-                    const error =
-                        requestError.response?.status === 404
-                            ? "Nie znaleziono wizyty albo nie masz do niej dostępu."
-                            : getErrorMessage(requestError, "Nie udało się pobrać wizyty.");
-                    setResult({ id, visit: null, error });
+                    const notFound = requestError.response?.status === 404;
+                    const error = notFound
+                        ? "Nie znaleziono wizyty albo nie masz do niej dostępu."
+                        : getErrorMessage(requestError, "Nie udało się pobrać wizyty.");
+                    setResult({ key, visit: null, error, notFound });
                 }
             });
 
         return () => {
             active = false;
         };
-    }, [id]);
+    }, [id, attempt]);
 
-    const loading = result.id !== id;
-    const { visit, error } = result;
+    const loading = result.key !== requestKey;
+    const { visit, error, notFound } = result;
     const isContractor = visit && user && visit.contractor === user.id;
-    const backLink = isContractor
-        ? { to: "/offers/my", label: "Wróć do moich ofert" }
-        : { to: visit ? `/orders/${visit.order}` : "/orders", label: "Wróć do zlecenia" };
+    const backLink = getBackLink(visit, isContractor);
+
+    function renderCode() {
+        const closedMessage = CLOSED_VISIT_MESSAGES[visit.status];
+        if (closedMessage) {
+            return (
+                <div className="visit-closed" role="status">
+                    {closedMessage}
+                </div>
+            );
+        }
+
+        return (
+            <div className="visit-code" aria-labelledby="visit-code-label">
+                <p className="visit-code__label" id="visit-code-label">
+                    Kod wizyty
+                </p>
+                <p className="visit-code__value">{visit.code}</p>
+                <p className="visit-code__hint">
+                    {isContractor
+                        ? "Przy drzwiach poproś o kod i sprawdź, czy jest taki sam jak tutaj."
+                        : "Gdy wykonawca przyjdzie, porównajcie kod na głos. Jeśli się nie zgadza, nie wpuszczaj tej osoby i zadzwoń do konsultanta."}
+                </p>
+            </div>
+        );
+    }
 
     function renderContent() {
         if (loading) {
@@ -64,25 +105,28 @@ export function VisitPage() {
 
         if (error) {
             return (
-                <div className="form-alert" role="alert">
-                    {error}
-                </div>
+                <>
+                    <div className="form-alert" role="alert">
+                        {error}
+                    </div>
+                    {!notFound && (
+                        <div className="form-actions">
+                            <button
+                                type="button"
+                                className="btn btn--primary"
+                                onClick={() => setAttempt((current) => current + 1)}
+                            >
+                                Spróbuj ponownie
+                            </button>
+                        </div>
+                    )}
+                </>
             );
         }
 
         return (
             <>
-                <div className="visit-code" aria-labelledby="visit-code-label">
-                    <p className="visit-code__label" id="visit-code-label">
-                        Kod wizyty
-                    </p>
-                    <p className="visit-code__value">{visit.code}</p>
-                    <p className="visit-code__hint">
-                        {isContractor
-                            ? "Przy drzwiach poproś o kod i sprawdź, czy jest taki sam jak tutaj."
-                            : "Gdy wykonawca przyjdzie, porównajcie kod na głos. Jeśli się nie zgadza, nie wpuszczaj tej osoby i zadzwoń do konsultanta."}
-                    </p>
-                </div>
+                {renderCode()}
 
                 <dl className="visit-details">
                     <div>

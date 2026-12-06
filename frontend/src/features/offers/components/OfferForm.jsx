@@ -31,6 +31,9 @@ export function OfferForm({ order, onSubmitted, onCancel }) {
             onChange: (event) => {
                 const { value } = event.target;
                 setValues((current) => ({ ...current, [name]: value }));
+                if (errors[name]) {
+                    setErrors((current) => ({ ...current, [name]: undefined }));
+                }
             }
         };
     }
