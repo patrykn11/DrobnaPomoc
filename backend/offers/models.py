@@ -121,6 +121,20 @@ class Visit(models.Model):
         default="",
         verbose_name="Powód anulowania",
     )
+    # P1: czy praca została wykonana, P2: czy wykonano ją prawidłowo.
+    # None = brak odpowiedzi, co nigdy nie oznacza akceptacji.
+    p1_answer = models.BooleanField(
+        null=True, blank=True, default=None, verbose_name="P1: praca wykonana"
+    )
+    p1_answered_at = models.DateTimeField(
+        null=True, blank=True, default=None, verbose_name="Odpowiedź P1"
+    )
+    p2_answer = models.BooleanField(
+        null=True, blank=True, default=None, verbose_name="P2: praca wykonana dobrze"
+    )
+    p2_answered_at = models.DateTimeField(
+        null=True, blank=True, default=None, verbose_name="Odpowiedź P2"
+    )
     created_at = models.DateTimeField(auto_now_add=True, verbose_name="Utworzono")
 
     class Meta:
@@ -146,6 +160,21 @@ class Visit(models.Model):
                 fields=["offer"],
                 condition=~models.Q(status="CANCELLED"),
                 name="unique_active_visit_per_offer",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(p1_answer__isnull=True, p1_answered_at__isnull=True)
+                | models.Q(p1_answer__isnull=False, p1_answered_at__isnull=False),
+                name="check_visit_p1_answer_has_timestamp",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(p2_answer__isnull=True, p2_answered_at__isnull=True)
+                | models.Q(p2_answer__isnull=False, p2_answered_at__isnull=False),
+                name="check_visit_p2_answer_has_timestamp",
+            ),
+            # P2 ma sens tylko wtedy, gdy zleceniodawca potwierdził wykonanie (P1)
+            models.CheckConstraint(
+                condition=models.Q(p2_answer__isnull=True) | models.Q(p1_answer=True),
+                name="check_visit_p2_requires_p1_yes",
             ),
         ]
 
