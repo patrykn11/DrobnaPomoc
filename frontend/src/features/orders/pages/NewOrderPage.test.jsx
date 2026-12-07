@@ -228,6 +228,48 @@ describe("NewOrderPage", () => {
         ).toBeInTheDocument();
     });
 
+    it("pokazuje komunikat ładowania przed pobraniem kategorii", async () => {
+        let resolveCategories;
+        api.get.mockReturnValueOnce(
+            new Promise((resolve) => {
+                resolveCategories = resolve;
+            })
+        );
+
+        render(
+            <MemoryRouter>
+                <NewOrderPage />
+            </MemoryRouter>
+        );
+
+        expect(screen.getByRole("status")).toHaveTextContent("Ładowanie formularza...");
+        expect(screen.queryByLabelText("Kategoria usługi")).not.toBeInTheDocument();
+
+        resolveCategories({ data: CATEGORIES });
+
+        expect(await screen.findByLabelText("Kategoria usługi")).toBeInTheDocument();
+        expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    });
+
+    it("zachowuje wybór „Dla bliskiej osoby” przy kolejnym zleceniu", async () => {
+        api.post.mockResolvedValueOnce({ data: { id: 12 } });
+        await renderPage("/orders/new?forSomeone=1");
+        fillOrder();
+        fill("Imię i nazwisko odbiorcy", "Anna Nowak");
+        fill("Telefon odbiorcy", "500 600 700");
+        fireEvent.click(screen.getByRole("checkbox"));
+
+        click("Dalej: podsumowanie");
+        click("Wyślij zlecenie");
+        await screen.findByRole("heading", { name: "Zlecenie wysłane" });
+
+        click("Złóż kolejne zlecenie");
+
+        expect(screen.getByLabelText("Dla bliskiej osoby")).toBeChecked();
+        expect(screen.getByLabelText("Opis")).toHaveValue("");
+        expect(screen.getByLabelText("Imię i nazwisko odbiorcy")).toHaveValue("");
+    });
+
     it("pozwala ponowić pobieranie kategorii", async () => {
         api.get.mockReset();
         api.get.mockRejectedValueOnce(new Error("Network Error"));
