@@ -1,14 +1,31 @@
 import { useState } from "react";
+import { Link, Outlet, useLocation } from "react-router";
 import { useAuth } from "../features/auth/useAuth";
 import { Brand } from "../shared/components/Brand";
 import { Icon } from "../shared/components/Icons";
 import "./AppLayout.css";
 
 const menuItems = [
-    { icon: "home", label: "Strona główna", active: true },
-    { icon: "list", label: "Moje zlecenia" },
-    { icon: "plus", label: "Złóż zlecenie" }
+    { icon: "home", label: "Strona główna", to: "/" },
+    { icon: "list", label: "Moje zlecenia", to: "/orders" },
+    { icon: "plus", label: "Złóż zlecenie", to: "/orders/new" }
 ];
+
+function isMenuItemActive(pathname, to) {
+    if (to === "/") {
+        return pathname === "/";
+    }
+    if (to === "/orders/new") {
+        return pathname === "/orders/new";
+    }
+    if (to === "/orders") {
+        return (
+            pathname === "/orders" ||
+            (pathname.startsWith("/orders/") && pathname !== "/orders/new")
+        );
+    }
+    return pathname === to;
+}
 
 function initials(user) {
     const firstLetter = user?.first_name?.[0] || "";
@@ -24,14 +41,16 @@ function displayName(user) {
     return fullName || user?.username;
 }
 
-export function AppLayout({ children, page = "home", onNavigate }) {
+export function AppLayout({ children }) {
     const { user, logout } = useAuth();
+    const { pathname } = useLocation();
     const [sidebarOpen, setSidebarOpen] = useState(false);
+
     const navigationItems = [
-        ...menuItems.map((item, index) => ({ ...item, page: index === 0 ? "home" : undefined })),
-        { icon: "user", label: "Zostań wykonawcą", page: "verification" },
+        ...menuItems,
+        { icon: "user", label: "Zostań wykonawcą", to: "/verification" },
         ...(user?.is_consultant || user?.roles?.includes("consultant")
-            ? [{ icon: "list", label: "Weryfikacja zgłoszeń", page: "consultant" }]
+            ? [{ icon: "list", label: "Weryfikacja zgłoszeń", to: "/consultant/verification" }]
             : [])
     ];
 
@@ -47,7 +66,9 @@ export function AppLayout({ children, page = "home", onNavigate }) {
                     <Icon name="menu" />
                 </button>
 
-                <Brand />
+                <Link to="/" className="brand-link" onClick={() => setSidebarOpen(false)}>
+                    <Brand />
+                </Link>
 
                 <div className="topbar__actions">
                     <div className="helpline">
@@ -90,23 +111,21 @@ export function AppLayout({ children, page = "home", onNavigate }) {
                     </div>
 
                     <nav aria-label="Menu główne">
-                        {navigationItems.map((item) => (
-                            <button
-                                key={item.label}
-                                type="button"
-                                onClick={() => {
-                                    if (item.page) {
-                                        onNavigate?.(item.page);
-                                        setSidebarOpen(false);
-                                    }
-                                }}
-                                className={`nav-item ${item.page === page ? "nav-item--active" : ""}`}
-                                aria-current={item.page === page ? "page" : undefined}
-                            >
-                                <Icon name={item.icon} />
-                                <span>{item.label}</span>
-                            </button>
-                        ))}
+                        {navigationItems.map((item) => {
+                            const active = isMenuItemActive(pathname, item.to);
+                            return (
+                                <Link
+                                    key={item.to}
+                                    to={item.to}
+                                    className={`nav-item ${active ? "nav-item--active" : ""}`}
+                                    aria-current={active ? "page" : undefined}
+                                    onClick={() => setSidebarOpen(false)}
+                                >
+                                    <Icon name={item.icon} />
+                                    <span>{item.label}</span>
+                                </Link>
+                            );
+                        })}
                     </nav>
 
                     <button className="sidebar__logout" type="button" onClick={logout}>
@@ -114,7 +133,7 @@ export function AppLayout({ children, page = "home", onNavigate }) {
                     </button>
                 </aside>
 
-                <main className="page-canvas">{children}</main>
+                <main className="page-canvas">{children ?? <Outlet />}</main>
             </div>
         </div>
     );

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useNavigate } from "react-router";
 import { ContractorOnboardingCTA } from "../components/ContractorOnboardingCTA";
 import { OrderCTA } from "../components/OrderCTA";
 import "./HomePage.css";
@@ -23,6 +24,7 @@ const ROLES = [
 
 export function HomePage({ onVerification }) {
     const [selectedRole, setSelectedRole] = useState("client");
+    const navigate = useNavigate();
 
     return (
         <div className="home-page">
@@ -54,19 +56,27 @@ export function HomePage({ onVerification }) {
             <section className="home-content">
                 {selectedRole === "client" && (
                     <div className="role-view">
-                        <OrderCTA variant="client" onAction={() => {}} />
+                        <OrderCTA
+                            variant="client"
+                            onAction={() => navigate("/orders/new")}
+                        />
                     </div>
                 )}
 
                 {selectedRole === "remote_client" && (
                     <div className="role-view">
-                        <OrderCTA variant="remote_client" onAction={() => {}} />
+                        <OrderCTA
+                            variant="remote_client"
+                            onAction={() => navigate("/orders/new?forSomeone=1")}
+                        />
                     </div>
                 )}
 
                 {selectedRole === "contractor" && (
                     <div className="role-view">
-                        <ContractorOnboardingCTA onAction={onVerification} />
+                        <ContractorOnboardingCTA
+                            onAction={onVerification || (() => navigate("/verification"))}
+                        />
                     </div>
                 )}
             </section>
