@@ -109,7 +109,7 @@ export function NewOrderPage() {
     }
 
     function handleNewOrder() {
-        setValues(EMPTY_ORDER);
+        setValues((current) => ({ ...EMPTY_ORDER, forSomeone: current.forSomeone }));
         setErrors({});
         goTo("form");
     }
