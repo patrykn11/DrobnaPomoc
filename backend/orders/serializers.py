@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from rest_framework import serializers
 
 from .models import Order, ServiceCategory
@@ -12,7 +14,7 @@ class ServiceCategorySerializer(serializers.ModelSerializer):
 
 class OrderCreateSerializer(serializers.ModelSerializer):
     # Walidacja domenowa (aktywna kategoria, termin, dane odbiorcy) jest w orders/services.py.
-    # TODO: udostępnić pole channel (PHONE) dopiero po dodaniu roli konsultanta.
+    # Kanał zlecenia ustala backend; klient nie może przesłać go w tym serializerze.
     class Meta:
         model = Order
         fields = [
@@ -29,6 +31,20 @@ class OrderCreateSerializer(serializers.ModelSerializer):
             "recipient_phone",
             "recipient_consent",
         ]
+
+
+class PhoneOrderCreateSerializer(OrderCreateSerializer):
+    recipient_name = serializers.CharField(max_length=150)
+    recipient_phone = serializers.RegexField(r"^\+?[0-9]{9,15}$", max_length=20)
+    recipient_consent = serializers.BooleanField(required=True)
+    quoted_price = serializers.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        min_value=Decimal("0.00"),
+    )
+
+    class Meta(OrderCreateSerializer.Meta):
+        fields = OrderCreateSerializer.Meta.fields + ["quoted_price"]
 
 
 class OrderListSerializer(serializers.ModelSerializer):
@@ -82,6 +98,7 @@ class OrderDetailSerializer(serializers.ModelSerializer):
             "recipient_name",
             "recipient_phone",
             "recipient_consent",
+            "quoted_price",
             "payment_method",
             "contractor",
             "contractor_name",
