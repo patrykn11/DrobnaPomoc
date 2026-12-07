@@ -12,7 +12,7 @@ import { labels } from "./verification";
 export function ConsultantVerificationPage() {
     const { user } = useAuth();
     const [applications, setApplications] = useState([]);
-    const [filter, setFilter] = useState("pending");
+    const [filter, setFilter] = useState("PENDING");
     const [page, setPage] = useState(1);
     const [pagination, setPagination] = useState({ next: null, previous: null });
     const [loading, setLoading] = useState(true);
@@ -65,7 +65,7 @@ export function ConsultantVerificationPage() {
             setPage(1);
             refresh();
             setSuccess(
-                status === "approved"
+                status === "APPROVED"
                     ? "Zgłoszenie zaakceptowane. Użytkownik otrzymał rolę wykonawcy."
                     : "Zgłoszenie odrzucone."
             );
@@ -144,7 +144,7 @@ export function ConsultantVerificationPage() {
                                     {application.contractor_email}
                                 </a>
                             </p>
-                            {application.status === "approved" && (
+                            {application.status === "APPROVED" && (
                                 <form
                                     className="verification-review"
                                     onSubmit={(event) => revoke(event, application)}
@@ -178,7 +178,7 @@ export function ConsultantVerificationPage() {
                                     </button>
                                 </form>
                             )}
-                            {application.status === "revoked" && (
+                            {application.status === "REVOKED" && (
                                 <div className="verification-review">
                                     <p>
                                         Ponowna akceptacja przywróci użytkownikowi rolę wykonawcy.
@@ -187,13 +187,13 @@ export function ConsultantVerificationPage() {
                                         type="button"
                                         className="btn btn--primary"
                                         disabled={busy}
-                                        onClick={() => review(application, "approved")}
+                                        onClick={() => review(application, "APPROVED")}
                                     >
                                         Zaakceptuj ponownie
                                     </button>
                                 </div>
                             )}
-                            {application.status === "pending" && (
+                            {application.status === "PENDING" && (
                                 <div className="verification-review">
                                     <FormField
                                         as="textarea"
@@ -214,7 +214,7 @@ export function ConsultantVerificationPage() {
                                             type="button"
                                             className="btn btn--primary"
                                             disabled={busy}
-                                            onClick={() => review(application, "approved")}
+                                            onClick={() => review(application, "APPROVED")}
                                         >
                                             Zaakceptuj
                                         </button>
@@ -222,7 +222,7 @@ export function ConsultantVerificationPage() {
                                             type="button"
                                             className="btn btn--secondary"
                                             disabled={busy}
-                                            onClick={() => review(application, "rejected")}
+                                            onClick={() => review(application, "REJECTED")}
                                         >
                                             Odrzuć
                                         </button>

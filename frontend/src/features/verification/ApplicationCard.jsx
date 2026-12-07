@@ -5,7 +5,7 @@ export function ApplicationCard({ application, title, children }) {
         <article className="verification-card">
             <div className="verification-card-heading">
                 <h3>{title}</h3>
-                <span className={`verification-badge verification-badge--${application.status}`}>
+                <span className={`verification-badge verification-badge--${application.status.toLowerCase()}`}>
                     {labels[application.status]}
                 </span>
             </div>

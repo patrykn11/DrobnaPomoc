@@ -110,9 +110,9 @@ export function VerificationPage() {
         }
     }
 
-    const pending = applications.some((application) => application.status === "pending");
+    const pending = applications.some((application) => application.status === "PENDING");
     const approved =
-        isContractor || applications.some((application) => application.status === "approved");
+        isContractor || applications.some((application) => application.status === "APPROVED");
     return (
         <div className="verification-page">
             <header>
