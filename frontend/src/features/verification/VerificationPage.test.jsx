@@ -16,7 +16,7 @@ const application = {
     id: 1,
     contractor_name: "Jan Kowalski",
     contractor_email: "jan@example.com",
-    status: "pending",
+    status: "PENDING",
     answers: [{ id: 1, question_text: "Doświadczenie?", answer: "Pięć lat" }],
     submitted_at: "2026-12-05T10:00:00Z"
 };

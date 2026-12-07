@@ -1,8 +1,8 @@
 export const labels = {
-    pending: "Oczekuje na weryfikację",
-    approved: "Zaakceptowane",
-    rejected: "Odrzucone",
-    revoked: "Zatwierdzenie cofnięte"
+    PENDING: "Oczekuje na weryfikację",
+    APPROVED: "Zaakceptowane",
+    REJECTED: "Odrzucone",
+    REVOKED: "Zatwierdzenie cofnięte"
 };
 export const root = "/contractor-verification/";
 

@@ -16,7 +16,7 @@ const application = {
     id: 1,
     contractor_name: "Jan Kowalski",
     contractor_email: "jan@example.com",
-    status: "pending",
+    status: "PENDING",
     answers: [{ id: 1, question_text: "Doświadczenie?", answer: "Pięć lat" }],
     submitted_at: "2026-12-05T10:00:00Z"
 };
@@ -31,7 +31,7 @@ it("pozwala konsultantowi zaakceptować zgłoszenie z uwagami", async () => {
     fireEvent.click(screen.getByRole("button", { name: "Zaakceptuj" }));
     await waitFor(() =>
         expect(api.patch).toHaveBeenCalledWith("/contractor-verification/applications/1/review/", {
-            status: "approved",
+            status: "APPROVED",
             review_note: "Zweryfikowano"
         })
     );
@@ -47,7 +47,7 @@ it("blokuje panel konsultanta dla zwykłego użytkownika", () => {
 it("pozwala konsultantowi cofnąć zatwierdzenie z powodem", async () => {
     useAuth.mockReturnValue({ user: { is_consultant: true } });
     api.get.mockResolvedValue({
-        data: { results: [{ ...application, status: "approved" }], next: null, previous: null }
+        data: { results: [{ ...application, status: "APPROVED" }], next: null, previous: null }
     });
     api.patch.mockResolvedValue({ data: {} });
     render(<ConsultantVerificationPage />);
@@ -66,14 +66,14 @@ it("pozwala konsultantowi cofnąć zatwierdzenie z powodem", async () => {
 it("pozwala ponownie zaakceptować cofnięte zgłoszenie", async () => {
     useAuth.mockReturnValue({ user: { is_consultant: true } });
     api.get.mockResolvedValue({
-        data: { results: [{ ...application, status: "revoked" }], next: null, previous: null }
+        data: { results: [{ ...application, status: "REVOKED" }], next: null, previous: null }
     });
     api.patch.mockResolvedValue({ data: {} });
     render(<ConsultantVerificationPage />);
     fireEvent.click(await screen.findByRole("button", { name: "Zaakceptuj ponownie" }));
     await waitFor(() =>
         expect(api.patch).toHaveBeenCalledWith("/contractor-verification/applications/1/review/", {
-            status: "approved",
+            status: "APPROVED",
             review_note: ""
         })
     );
@@ -86,13 +86,13 @@ it("pobiera tylko dane panelu konsultanta i filtruje zgłoszenia", async () => {
     await screen.findByText("Brak zgłoszeń o wybranym statusie.");
     expect(api.get).toHaveBeenCalledTimes(1);
     expect(api.get).toHaveBeenCalledWith("/contractor-verification/applications/", {
-        params: { page: 1, status: "pending" }
+        params: { page: 1, status: "PENDING" }
     });
     expect(screen.queryByRole("button", { name: "Wyślij zgłoszenie" })).not.toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText("Status zgłoszenia"), { target: { value: "approved" } });
+    fireEvent.change(screen.getByLabelText("Status zgłoszenia"), { target: { value: "APPROVED" } });
     await waitFor(() =>
         expect(api.get).toHaveBeenLastCalledWith("/contractor-verification/applications/", {
-            params: { page: 1, status: "approved" }
+            params: { page: 1, status: "APPROVED" }
         })
     );
 });
@@ -105,7 +105,7 @@ it("pozwala odrzucić zgłoszenie", async () => {
     fireEvent.click(await screen.findByRole("button", { name: "Odrzuć" }));
     await waitFor(() =>
         expect(api.patch).toHaveBeenCalledWith("/contractor-verification/applications/1/review/", {
-            status: "rejected",
+            status: "REJECTED",
             review_note: ""
         })
     );
