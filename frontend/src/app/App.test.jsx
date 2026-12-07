@@ -54,6 +54,7 @@ describe("App", () => {
                 last_name: "Kowalski"
             }
         });
+        api.get.mockResolvedValueOnce({ data: [] });
 
         renderAt(["/orders"]);
 
@@ -77,6 +78,7 @@ describe("App", () => {
                 resolveMe = resolve;
             })
         );
+        api.get.mockResolvedValueOnce({ data: [] });
 
         renderAt(["/orders"]);
 
@@ -93,7 +95,7 @@ describe("App", () => {
         });
 
         expect(await screen.findByRole("heading", { name: "Moje zlecenia" })).toBeInTheDocument();
-        expect(screen.queryByRole("status")).toBeNull();
+        await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
     });
 
     it("pozwala przejść między logowaniem a rejestracją", async () => {
@@ -128,17 +130,21 @@ describe("App", () => {
         await waitFor(() => expect(screen.getByText("Jan Kowalski")).toBeInTheDocument());
         expect(screen.getByRole("navigation", { name: "Menu główne" })).toBeInTheDocument();
 
+        api.get.mockResolvedValueOnce({ data: [] });
         fireEvent.click(screen.getByRole("link", { name: "Moje zlecenia" }));
         expect(await screen.findByRole("heading", { name: "Moje zlecenia" })).toBeInTheDocument();
 
+        api.get.mockResolvedValueOnce({ data: [] });
         fireEvent.click(screen.getByRole("link", { name: "Złóż zlecenie" }));
         expect(await screen.findByRole("heading", { name: "Złóż zlecenie" })).toBeInTheDocument();
 
+        api.get.mockResolvedValueOnce({ data: [] });
         fireEvent.click(screen.getByRole("link", { name: "Otwarte zlecenia" }));
         expect(
             await screen.findByRole("heading", { name: "Otwarte zlecenia" })
         ).toBeInTheDocument();
 
+        api.get.mockResolvedValueOnce({ data: [] });
         fireEvent.click(screen.getByRole("link", { name: "Moje oferty" }));
         expect(await screen.findByRole("heading", { name: "Moje oferty" })).toBeInTheDocument();
     });
@@ -147,6 +153,7 @@ describe("App", () => {
         localStorage.setItem("accessToken", "access");
         localStorage.setItem("refreshToken", "refresh");
         api.get.mockResolvedValueOnce({ data: { id: 1, username: "jan" } });
+        api.get.mockResolvedValueOnce({ data: [] });
 
         renderAt(["/offers/my"]);
         expect(await screen.findByRole("heading", { name: "Moje oferty" })).toBeInTheDocument();

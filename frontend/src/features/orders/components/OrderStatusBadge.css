@@ -1,0 +1,40 @@
+.order-status {
+    display: inline-flex;
+    align-items: center;
+    min-height: 34px;
+    padding: 4px 12px;
+    font-size: 0.95rem;
+    font-weight: 700;
+    border: 1px solid transparent;
+    border-radius: 999px;
+}
+
+.order-status--waiting {
+    color: var(--color-primary-dark);
+    background: var(--color-mint);
+    border-color: #b7d8ce;
+}
+
+.order-status--active {
+    color: var(--color-primary-dark);
+    background: var(--color-surface);
+    border-color: var(--color-primary);
+}
+
+.order-status--warning {
+    color: #8c001a;
+    background: #fdecef;
+    border-color: #d98292;
+}
+
+.order-status--done {
+    color: #2f3b38;
+    background: #edf1f0;
+    border-color: #c8d1ce;
+}
+
+.order-status--cancelled {
+    color: #5c2828;
+    background: #f7efef;
+    border-color: #d8c2c2;
+}

@@ -1,0 +1,89 @@
+.visit-page {
+    display: grid;
+    gap: 24px;
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 40px 24px;
+    font-size: 1.05rem;
+    line-height: 1.5;
+}
+
+.visit-page h1 {
+    margin: 0;
+    font-size: 2rem;
+}
+
+.visit-code {
+    display: grid;
+    gap: 8px;
+    padding: 28px;
+    text-align: center;
+    background: var(--color-mint);
+    border: 2px solid var(--color-primary);
+    border-radius: 12px;
+}
+
+.visit-code p {
+    margin: 0;
+}
+
+.visit-code__label {
+    font-weight: 700;
+}
+
+.visit-code__value {
+    color: var(--color-primary-dark);
+    font-size: 3.5rem;
+    font-weight: 800;
+    letter-spacing: 0.3em;
+    font-variant-numeric: tabular-nums;
+}
+
+.visit-closed {
+    padding: 20px 24px;
+    font-weight: 600;
+    background: var(--color-surface);
+    border: 2px solid var(--color-border);
+    border-radius: 12px;
+}
+
+.visit-details {
+    display: grid;
+    gap: 12px;
+    margin: 0;
+    padding: 24px 28px;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: 12px;
+}
+
+.visit-details div {
+    display: grid;
+    grid-template-columns: 140px 1fr;
+    gap: 12px;
+}
+
+.visit-details dt {
+    color: var(--color-muted);
+}
+
+.visit-details dd {
+    margin: 0;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 620px) {
+    .visit-page {
+        padding: 24px 16px;
+    }
+
+    .visit-details {
+        padding: 20px;
+    }
+
+    .visit-details div {
+        grid-template-columns: 1fr;
+        gap: 2px;
+    }
+}

@@ -1,0 +1,434 @@
+import { useEffect, useRef, useState } from "react";
+import { Link, useParams } from "react-router";
+import { getErrorMessage } from "../../../shared/api/errors";
+import "../../../shared/components/Form.css";
+import { useAuth } from "../../auth/useAuth";
+import OrdersApi from "../api/ordersApi";
+import { OfferCard } from "../components/OfferCard";
+import { OrderStatusBadge } from "../components/OrderStatusBadge";
+import { canCancelOrder, formatDate, PAYMENT_METHOD_LABELS } from "../constants/orderStatus";
+import "./OrderDetailPage.css";
+
+function formatAddress(order) {
+    const building = order.apartment_number?.trim()
+        ? `${order.building_number}/${order.apartment_number}`
+        : order.building_number;
+    return `${order.street} ${building}, ${order.postal_code} ${order.city}`;
+}
+
+// URL zdjęcia z backendu jest absolutny i zawiera host widziany przez proxy
+// (w Dockerze http://backend:8000). Zostawiamy samą ścieżkę /media/..., którą proxuje Vite.
+function mediaPath(url) {
+    return new URL(url, window.location.origin).pathname;
+}
+
+// key={id} czyści cały stan przy przejściu do innego zlecenia
+export function OrderDetailPage() {
+    const { id } = useParams();
+    return <OrderDetail key={id} id={id} />;
+}
+
+function OrderDetail({ id }) {
+    const { user } = useAuth();
+
+    const [order, setOrder] = useState(null);
+    const [loadError, setLoadError] = useState("");
+    const [notFound, setNotFound] = useState(false);
+    const [loadAttempt, setLoadAttempt] = useState(0);
+
+    const [offers, setOffers] = useState(null);
+    const [offersError, setOffersError] = useState("");
+    const [offersAttempt, setOffersAttempt] = useState(0);
+
+    const [confirmingCancel, setConfirmingCancel] = useState(false);
+    const [cancelling, setCancelling] = useState(false);
+    const [actionError, setActionError] = useState("");
+
+    const [confirmingOfferId, setConfirmingOfferId] = useState(null);
+    const [paymentMethod, setPaymentMethod] = useState("CASH");
+    const [accepting, setAccepting] = useState(false);
+    const [acceptedVisitId, setAcceptedVisitId] = useState(null);
+
+    const visitBannerRef = useRef(null);
+
+    const isAuthor = Boolean(order && user && order.created_by === user.id);
+
+    // Po akceptacji baner pojawia się na górze strony, a użytkownik jest przy ofertach
+    useEffect(() => {
+        if (acceptedVisitId) {
+            visitBannerRef.current?.focus();
+            visitBannerRef.current?.scrollIntoView?.({ behavior: "smooth", block: "center" });
+        }
+    }, [acceptedVisitId]);
+
+    useEffect(() => {
+        let active = true;
+
+        OrdersApi.getOrder(id)
+            .then((data) => {
+                if (active) {
+                    setOrder(data);
+                    setLoadError("");
+                    setNotFound(false);
+                }
+            })
+            .catch((error) => {
+                if (!active) {
+                    return;
+                }
+                if (error.response?.status === 404) {
+                    setNotFound(true);
+                } else {
+                    setLoadError(
+                        getErrorMessage(error, "Nie udało się pobrać szczegółów zlecenia.")
+                    );
+                }
+            });
+
+        return () => {
+            active = false;
+        };
+    }, [id, loadAttempt]);
+
+    useEffect(() => {
+        if (!isAuthor) {
+            return undefined;
+        }
+
+        let active = true;
+
+        OrdersApi.getOrderOffers(id)
+            .then((data) => {
+                if (active) {
+                    setOffers(data);
+                    setOffersError("");
+                }
+            })
+            .catch((error) => {
+                if (active) {
+                    setOffersError(getErrorMessage(error, "Nie udało się pobrać listy ofert."));
+                }
+            });
+
+        return () => {
+            active = false;
+        };
+    }, [id, isAuthor, offersAttempt]);
+
+    function handleRetryOrder() {
+        setOrder(null);
+        setLoadError("");
+        setNotFound(false);
+        setLoadAttempt((attempt) => attempt + 1);
+    }
+
+    function handleRetryOffers() {
+        setOffers(null);
+        setOffersError("");
+        setOffersAttempt((attempt) => attempt + 1);
+    }
+
+    async function handleConfirmCancel() {
+        setCancelling(true);
+        setActionError("");
+
+        try {
+            const updatedOrder = await OrdersApi.cancelOrder(order.id);
+            setOrder(updatedOrder);
+            setConfirmingCancel(false);
+            setConfirmingOfferId(null);
+            setOffers((current) =>
+                current
+                    ? current.map((offer) =>
+                          offer.status === "SUBMITTED" ? { ...offer, status: "REJECTED" } : offer
+                      )
+                    : current
+            );
+        } catch (error) {
+            setActionError(getErrorMessage(error, "Nie udało się anulować zlecenia."));
+        } finally {
+            setCancelling(false);
+        }
+    }
+
+    function handleStartAccept(offerId) {
+        setActionError("");
+        setConfirmingCancel(false);
+        setPaymentMethod("CASH");
+        setConfirmingOfferId(offerId);
+    }
+
+    async function handleConfirmAccept(offerId) {
+        setAccepting(true);
+        setActionError("");
+
+        let result;
+        try {
+            result = await OrdersApi.acceptOffer(offerId, paymentMethod);
+        } catch (error) {
+            setActionError(getErrorMessage(error, "Nie udało się zaakceptować oferty."));
+            setAccepting(false);
+            return;
+        }
+
+        // Oferta jest już zaakceptowana - od razu pokazujemy wynik, a pełne dane
+        // dociągamy w tle. Błąd odświeżenia nie może wyglądać jak błąd akceptacji.
+        setAcceptedVisitId(result.visit_id);
+        setConfirmingOfferId(null);
+        setAccepting(false);
+        setOrder((current) => ({ ...current, status: "ASSIGNED", payment_method: paymentMethod }));
+        setOffers((current) =>
+            current?.map((offer) => {
+                if (offer.id === offerId) {
+                    return { ...offer, status: "ACCEPTED", visit_id: result.visit_id };
+                }
+                return offer.status === "SUBMITTED" ? { ...offer, status: "REJECTED" } : offer;
+            })
+        );
+
+        try {
+            const [refreshedOrder, refreshedOffers] = await Promise.all([
+                OrdersApi.getOrder(order.id),
+                OrdersApi.getOrderOffers(order.id)
+            ]);
+            setOrder(refreshedOrder);
+            setOffers(refreshedOffers);
+        } catch {
+            // Zostają dane ustawione lokalnie powyżej.
+        }
+    }
+
+    if (notFound) {
+        return (
+            <section className="order-detail">
+                <Link to="/orders" className="order-detail__back">
+                    ← Wróć do moich zleceń
+                </Link>
+                <div className="order-detail__card">
+                    <h1>Nie znaleziono zlecenia</h1>
+                    <p>To zlecenie nie istnieje lub nie masz do niego dostępu.</p>
+                    <div className="form-actions">
+                        <Link to="/orders" className="btn btn--primary">
+                            Wróć do moich zleceń
+                        </Link>
+                    </div>
+                </div>
+            </section>
+        );
+    }
+
+    if (loadError) {
+        return (
+            <section className="order-detail">
+                <Link to="/orders" className="order-detail__back">
+                    ← Wróć do moich zleceń
+                </Link>
+                <div className="order-detail__card">
+                    <div className="form-alert" role="alert">
+                        {loadError}
+                    </div>
+                    <div className="form-actions">
+                        <button
+                            type="button"
+                            className="btn btn--primary"
+                            onClick={handleRetryOrder}
+                        >
+                            Spróbuj ponownie
+                        </button>
+                    </div>
+                </div>
+            </section>
+        );
+    }
+
+    if (!order) {
+        return (
+            <section className="order-detail">
+                <Link to="/orders" className="order-detail__back">
+                    ← Wróć do moich zleceń
+                </Link>
+                <div className="order-detail__card">
+                    <p role="status">Ładowanie szczegółów zlecenia...</p>
+                </div>
+            </section>
+        );
+    }
+
+    const acceptedOffer = offers?.find((offer) => offer.status === "ACCEPTED");
+    const visitId = acceptedVisitId ?? acceptedOffer?.visit_id ?? null;
+    const showCancelAction = isAuthor && canCancelOrder(order.status);
+    const canAcceptOffers = isAuthor && order.status === "AWAITING_OFFERS";
+
+    const detailRows = [
+        ["Opis", order.description],
+        ["Termin", formatDate(order.requested_date)],
+        ["Adres", formatAddress(order)],
+        order.recipient_name && ["Dla bliskiej osoby", order.recipient_name],
+        order.recipient_phone && ["Telefon odbiorcy", order.recipient_phone],
+        order.contractor_name && ["Wykonawca", order.contractor_name],
+        order.payment_method && [
+            "Sposób płatności",
+            PAYMENT_METHOD_LABELS[order.payment_method] || order.payment_method
+        ]
+    ].filter(Boolean);
+
+    return (
+        <section className="order-detail">
+            <Link to="/orders" className="order-detail__back">
+                ← Wróć do moich zleceń
+            </Link>
+
+            <header className="order-detail__header">
+                <h1>{order.category_name}</h1>
+                <OrderStatusBadge status={order.status} />
+            </header>
+
+            {visitId && (
+                <div
+                    className="visit-banner"
+                    role="status"
+                    aria-label="Zaplanowana wizyta"
+                    tabIndex={-1}
+                    ref={visitBannerRef}
+                >
+                    <p>
+                        {order.contractor_name
+                            ? `Wybrano wykonawcę: ${order.contractor_name}. Wizyta została zaplanowana.`
+                            : "Oferta została zaakceptowana i wizyta została zaplanowana."}
+                    </p>
+                    <Link to={`/visits/${visitId}`} className="btn btn--primary">
+                        Przejdź do wizyty
+                    </Link>
+                </div>
+            )}
+
+            {actionError && (
+                <div className="form-alert" role="alert">
+                    {actionError}
+                </div>
+            )}
+
+            <div className="order-detail__card">
+                <h2>Dane zlecenia</h2>
+
+                <dl className="order-detail__list">
+                    {detailRows.map(([label, value]) => (
+                        <div key={label} className="order-detail__row">
+                            <dt>{label}</dt>
+                            <dd>{value}</dd>
+                        </div>
+                    ))}
+                </dl>
+
+                {order.photo && (
+                    <div className="order-detail__photo">
+                        <img src={mediaPath(order.photo)} alt="Zdjęcie dołączone do zlecenia" />
+                        <a href={mediaPath(order.photo)} target="_blank" rel="noreferrer">
+                            Otwórz zdjęcie w pełnym rozmiarze
+                        </a>
+                    </div>
+                )}
+
+                {showCancelAction && !confirmingCancel && (
+                    <div className="order-detail__cancel-bar">
+                        <button
+                            type="button"
+                            className="btn btn--danger"
+                            onClick={() => {
+                                setActionError("");
+                                setConfirmingOfferId(null);
+                                setConfirmingCancel(true);
+                            }}
+                        >
+                            Anuluj zlecenie
+                        </button>
+                    </div>
+                )}
+
+                {showCancelAction && confirmingCancel && (
+                    <div
+                        className="confirm-panel confirm-panel--danger"
+                        role="region"
+                        aria-label="Potwierdzenie anulowania zlecenia"
+                    >
+                        <p className="confirm-panel__note">
+                            Czy na pewno chcesz anulować to zlecenie? Otrzymane oferty zostaną
+                            odrzucone.
+                        </p>
+                        <div className="form-actions">
+                            <button
+                                type="button"
+                                className="btn btn--danger-solid"
+                                onClick={handleConfirmCancel}
+                                disabled={cancelling}
+                            >
+                                {cancelling ? "Anulowanie..." : "Tak, anuluj zlecenie"}
+                            </button>
+                            <button
+                                type="button"
+                                className="btn btn--secondary"
+                                onClick={() => setConfirmingCancel(false)}
+                                disabled={cancelling}
+                            >
+                                Nie, zostaw
+                            </button>
+                        </div>
+                    </div>
+                )}
+            </div>
+
+            {isAuthor && (
+                <section className="order-detail__offers" aria-labelledby="order-offers-heading">
+                    <h2 id="order-offers-heading">Oferty wykonawców</h2>
+
+                    {offersError ? (
+                        <div className="order-detail__card">
+                            <div className="form-alert" role="alert">
+                                {offersError}
+                            </div>
+                            <div className="form-actions">
+                                <button
+                                    type="button"
+                                    className="btn btn--primary"
+                                    onClick={handleRetryOffers}
+                                >
+                                    Spróbuj ponownie
+                                </button>
+                            </div>
+                        </div>
+                    ) : offers === null ? (
+                        <div className="order-detail__card">
+                            <p role="status">Ładowanie ofert...</p>
+                        </div>
+                    ) : offers.length === 0 ? (
+                        <div className="order-detail__card">
+                            <p>
+                                {order.status === "CANCELLED"
+                                    ? "To zlecenie zostało anulowane i nie przyjmuje ofert."
+                                    : "Nie ma jeszcze żadnych ofert. Gdy wykonawcy prześlą swoje propozycje, zobaczysz je tutaj."}
+                            </p>
+                        </div>
+                    ) : (
+                        <ul className="offers-list">
+                            {offers.map((offer) => (
+                                <li key={offer.id}>
+                                    <OfferCard
+                                        offer={offer}
+                                        canAccept={canAcceptOffers}
+                                        isConfirming={confirmingOfferId === offer.id}
+                                        paymentMethod={paymentMethod}
+                                        accepting={accepting}
+                                        onStartAccept={handleStartAccept}
+                                        onCancelAccept={() => setConfirmingOfferId(null)}
+                                        onPaymentMethodChange={setPaymentMethod}
+                                        onConfirmAccept={handleConfirmAccept}
+                                    />
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                </section>
+            )}
+        </section>
+    );
+}
