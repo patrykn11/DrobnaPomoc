@@ -9,9 +9,9 @@ export function ContractorOnboardingCTA({ onAction }) {
                     Chcesz realizować zlecenia w swojej okolicy?
                 </h2>
                 <p className="order-cta__description">
-                    Uzupełnij swój profil wykonawcy (kategorie usług, obszar działania i zdjęcie)
-                    oraz przejdź krótką rozmowę weryfikacyjną z konsultantem, aby móc przeglądać
-                    dostępne zlecenia i składać oferty cenowe.
+                    Odpowiedz na pytania w formularzu i wyślij zgłoszenie do konsultanta.
+                    Po akceptacji otrzymasz rolę wykonawcy. Status zgłoszenia i uwagi
+                    konsultanta sprawdzisz w zakładce „Zostań wykonawcą”.
                 </p>
             </div>
 
@@ -22,7 +22,7 @@ export function ContractorOnboardingCTA({ onAction }) {
                     onClick={onAction}
                 >
                     <Icon name="user" size={20} />
-                    <span>Uzupełnij profil wykonawcy</span>
+                    <span>Wyślij zgłoszenie wykonawcy</span>
                 </button>
 
                 <button

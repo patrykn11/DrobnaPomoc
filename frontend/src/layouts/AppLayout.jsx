@@ -24,9 +24,16 @@ function displayName(user) {
     return fullName || user?.username;
 }
 
-export function AppLayout({ children }) {
+export function AppLayout({ children, page = "home", onNavigate }) {
     const { user, logout } = useAuth();
     const [sidebarOpen, setSidebarOpen] = useState(false);
+    const navigationItems = [
+        ...menuItems.map((item, index) => ({ ...item, page: index === 0 ? "home" : undefined })),
+        { icon: "user", label: "Zostań wykonawcą", page: "verification" },
+        ...(user?.is_consultant || user?.roles?.includes("consultant")
+            ? [{ icon: "list", label: "Weryfikacja zgłoszeń", page: "consultant" }]
+            : [])
+    ];
 
     return (
         <div className="app-shell">
@@ -83,12 +90,18 @@ export function AppLayout({ children }) {
                     </div>
 
                     <nav aria-label="Menu główne">
-                        {menuItems.map((item) => (
+                        {navigationItems.map((item) => (
                             <button
                                 key={item.label}
                                 type="button"
-                                className={`nav-item ${item.active ? "nav-item--active" : ""}`}
-                                aria-current={item.active ? "page" : undefined}
+                                onClick={() => {
+                                    if (item.page) {
+                                        onNavigate?.(item.page);
+                                        setSidebarOpen(false);
+                                    }
+                                }}
+                                className={`nav-item ${item.page === page ? "nav-item--active" : ""}`}
+                                aria-current={item.page === page ? "page" : undefined}
                             >
                                 <Icon name={item.icon} />
                                 <span>{item.label}</span>
@@ -101,9 +114,7 @@ export function AppLayout({ children }) {
                     </button>
                 </aside>
 
-                <main className="page-canvas">
-                    {children}
-                </main>
+                <main className="page-canvas">{children}</main>
             </div>
         </div>
     );
