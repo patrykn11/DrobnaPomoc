@@ -5,9 +5,7 @@ export function ContractorOnboardingCTA({ onAction }) {
     return (
         <section className="order-cta">
             <div className="order-cta__body">
-                <h2 className="order-cta__title">
-                    Chcesz realizować zlecenia w swojej okolicy?
-                </h2>
+                <h2 className="order-cta__title">Chcesz realizować zlecenia w swojej okolicy?</h2>
                 <p className="order-cta__description">
                     Odpowiedz na pytania w formularzu i wyślij zgłoszenie do konsultanta.
                     Po akceptacji otrzymasz rolę wykonawcy. Status zgłoszenia i uwagi

@@ -8,7 +8,10 @@ import "./AppLayout.css";
 const menuItems = [
     { icon: "home", label: "Strona główna", to: "/" },
     { icon: "list", label: "Moje zlecenia", to: "/orders" },
-    { icon: "plus", label: "Złóż zlecenie", to: "/orders/new" }
+    { icon: "plus", label: "Złóż zlecenie", to: "/orders/new" },
+    // TODO: pozycje wykonawcy tylko dla zweryfikowanych wykonawców (feat/roles)
+    { icon: "search", label: "Otwarte zlecenia", to: "/offers/open" },
+    { icon: "tag", label: "Moje oferty", to: "/offers/my" }
 ];
 
 function isMenuItemActive(pathname, to) {

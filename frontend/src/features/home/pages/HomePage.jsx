@@ -56,10 +56,7 @@ export function HomePage({ onVerification }) {
             <section className="home-content">
                 {selectedRole === "client" && (
                     <div className="role-view">
-                        <OrderCTA
-                            variant="client"
-                            onAction={() => navigate("/orders/new")}
-                        />
+                        <OrderCTA variant="client" onAction={() => navigate("/orders/new")} />
                     </div>
                 )}
 

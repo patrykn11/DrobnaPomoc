@@ -1,0 +1,30 @@
+import api from "../../../shared/api/api";
+
+const OffersApi = {
+    getOpenOrders: async () => {
+        const response = await api.get("/offers/open-orders/");
+        return response.data;
+    },
+
+    getMyOffers: async () => {
+        const response = await api.get("/offers/my/");
+        return response.data;
+    },
+
+    submitOffer: async (orderId, payload) => {
+        const response = await api.post(`/orders/${orderId}/offers/`, payload);
+        return response.data;
+    },
+
+    withdrawOffer: async (offerId) => {
+        const response = await api.post(`/offers/${offerId}/withdraw/`);
+        return response.data;
+    },
+
+    getVisit: async (visitId) => {
+        const response = await api.get(`/visits/${visitId}/`);
+        return response.data;
+    }
+};
+
+export default OffersApi;
