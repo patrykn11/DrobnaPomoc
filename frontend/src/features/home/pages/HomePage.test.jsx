@@ -1,6 +1,23 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { afterEach, describe, expect, it } from "vitest";
 import { HomePage } from "./HomePage";
+
+function LocationDisplay() {
+    const location = useLocation();
+    return <div data-testid="location">{`${location.pathname}${location.search}`}</div>;
+}
+
+function renderHomePage() {
+    return render(
+        <MemoryRouter initialEntries={["/"]}>
+            <Routes>
+                <Route path="/" element={<HomePage />} />
+                <Route path="/orders/new" element={<LocationDisplay />} />
+            </Routes>
+        </MemoryRouter>
+    );
+}
 
 describe("HomePage", () => {
     afterEach(() => {
@@ -8,7 +25,7 @@ describe("HomePage", () => {
     });
 
     it("renders centered header and role switcher group", () => {
-        render(<HomePage />);
+        renderHomePage();
 
         expect(screen.getByRole("heading", { name: "Witaj w DrobnaPomoc" })).toBeInTheDocument();
         expect(
@@ -18,7 +35,7 @@ describe("HomePage", () => {
     });
 
     it("renders client view by default", () => {
-        render(<HomePage />);
+        renderHomePage();
 
         const clientButton = screen.getByRole("button", {
             name: /Zleceniodawca.*Zamawiam dla siebie/i
@@ -32,7 +49,7 @@ describe("HomePage", () => {
     });
 
     it("switches to remote client view on button click", () => {
-        render(<HomePage />);
+        renderHomePage();
 
         const clientButton = screen.getByRole("button", {
             name: /Zleceniodawca.*Zamawiam dla siebie/i
@@ -49,11 +66,13 @@ describe("HomePage", () => {
         expect(
             screen.getByRole("heading", { name: "Zorganizuj pomoc dla bliskiej osoby" })
         ).toBeInTheDocument();
-        expect(screen.getByRole("button", { name: "Złóż zlecenie dla bliskiego" })).toBeInTheDocument();
+        expect(
+            screen.getByRole("button", { name: "Złóż zlecenie dla bliskiego" })
+        ).toBeInTheDocument();
     });
 
     it("switches to contractor view on button click", () => {
-        render(<HomePage />);
+        renderHomePage();
 
         const contractorButton = screen.getByRole("button", { name: /Wykonawca/i });
         fireEvent.click(contractorButton);
@@ -63,13 +82,28 @@ describe("HomePage", () => {
             screen.getByRole("heading", { name: "Chcesz realizować zlecenia w swojej okolicy?" })
         ).toBeInTheDocument();
         expect(
-            screen.getByRole("button", { name: "Uzupełnij profil wykonawcy" })
+            screen.getByRole("button", { name: "Wyślij zgłoszenie wykonawcy" })
         ).toBeInTheDocument();
     });
 
     it("renders consultant phone call button", () => {
-        render(<HomePage />);
+        renderHomePage();
 
         expect(screen.getByRole("button", { name: "Zadzwoń do konsultanta" })).toBeInTheDocument();
+    });
+
+    it("navigates to /orders/new when clicking primary CTA", () => {
+        renderHomePage();
+
+        fireEvent.click(screen.getByRole("button", { name: "Złóż nowe zlecenie" }));
+        expect(screen.getByTestId("location")).toHaveTextContent("/orders/new");
+    });
+
+    it("navigates to /orders/new?forSomeone=1 for remote client CTA", () => {
+        renderHomePage();
+
+        fireEvent.click(screen.getByRole("button", { name: /Zleceniodawca zdalny/i }));
+        fireEvent.click(screen.getByRole("button", { name: "Złóż zlecenie dla bliskiego" }));
+        expect(screen.getByTestId("location")).toHaveTextContent("/orders/new?forSomeone=1");
     });
 });
