@@ -1,5 +1,7 @@
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied, ValidationError
 
 from orders.models import Order
@@ -90,3 +92,66 @@ def accept_offer(*, offer_id, user, payment_method):
 
     # Kod wizyty generuje domyślnie generate_visit_code() (secrets, 4 cyfry)
     return Visit.objects.create(offer=offer, scheduled_date=offer.proposed_date)
+
+
+def _lock_visit_and_order(visit_id, user):
+    """Blokuje zlecenie i wizytę (w tej kolejności, jak w accept_offer).
+
+    Wizyta niewidoczna dla użytkownika daje 404, tak jak w VisitDetailView.
+    """
+    visible_visits = Visit.objects.filter(
+        Q(offer__order__created_by=user) | Q(offer__contractor=user)
+    )
+    order_id = get_object_or_404(
+        visible_visits.values_list("offer__order_id", flat=True), pk=visit_id
+    )
+    order = Order.objects.select_for_update().get(pk=order_id)
+    visit = (
+        Visit.objects.select_for_update(of=("self",))
+        .select_related("offer")
+        .get(pk=visit_id)
+    )
+    return order, visit
+
+
+def _require_contractor(visit, user):
+    # TODO: uprawnienia ról (zweryfikowany wykonawca)
+    if visit.offer.contractor_id != user.id:
+        raise PermissionDenied("Tę akcję może wykonać tylko wybrany wykonawca.")
+
+
+@transaction.atomic
+def start_visit(*, visit_id, user):
+    # Kod wizyty obie strony porównują ustnie przy drzwiach, zanim wykonawca kliknie start
+    order, visit = _lock_visit_and_order(visit_id, user)
+    _require_contractor(visit, user)
+    if visit.status != Visit.Status.SCHEDULED or order.status != Order.Status.ASSIGNED:
+        raise ValidationError("Można rozpocząć tylko zaplanowaną wizytę.")
+
+    visit.status = Visit.Status.IN_PROGRESS
+    visit.started_at = timezone.now()
+    visit.save(update_fields=["status", "started_at"])
+
+    order.status = Order.Status.IN_PROGRESS
+    order.save(update_fields=["status", "updated_at"])
+    return visit
+
+
+@transaction.atomic
+def finish_visit(*, visit_id, user):
+    order, visit = _lock_visit_and_order(visit_id, user)
+    _require_contractor(visit, user)
+    if (
+        visit.status != Visit.Status.IN_PROGRESS
+        or order.status != Order.Status.IN_PROGRESS
+    ):
+        raise ValidationError("Można zakończyć tylko rozpoczętą wizytę.")
+
+    visit.status = Visit.Status.COMPLETED
+    visit.finished_at = timezone.now()
+    visit.save(update_fields=["status", "finished_at"])
+
+    # Zlecenie czeka na P1/P2 zleceniodawcy - brak odpowiedzi nie zamyka go
+    order.status = Order.Status.AWAITING_ACCEPTANCE
+    order.save(update_fields=["status", "updated_at"])
+    return visit

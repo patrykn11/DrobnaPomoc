@@ -109,6 +109,24 @@ class AcceptOfferView(APIView):
         return Response({"offer": OfferSerializer(offer).data, "visit_id": visit.id})
 
 
+class StartVisitView(APIView):
+    # TODO: uprawnienia ról (zweryfikowany wykonawca)
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk):
+        visit = services.start_visit(visit_id=pk, user=request.user)
+        return Response(VisitSerializer(visit).data)
+
+
+class FinishVisitView(APIView):
+    # TODO: uprawnienia ról (zweryfikowany wykonawca)
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk):
+        visit = services.finish_visit(visit_id=pk, user=request.user)
+        return Response(VisitSerializer(visit).data)
+
+
 class VisitDetailView(RetrieveAPIView):
     # TODO: uprawnienia ról; konsultant też powinien widzieć wizytę (WU-27)
     permission_classes = [IsAuthenticated]
