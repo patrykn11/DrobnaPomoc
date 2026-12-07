@@ -32,10 +32,18 @@ export function RegisterForm() {
                 password
             });
         } catch (requestError) {
-            if (requestError.data) {
-                const firstError = Object.values(requestError.data)[0];
+            const responseData = requestError.response?.data;
+
+            if (responseData && typeof responseData === "object") {
+                const firstError = Object.values(responseData)[0];
                 const message = Array.isArray(firstError) ? firstError[0] : firstError;
-                setError(message || "Sprawdź poprawność podanych danych.");
+                setError(
+                    typeof message === "string" && message
+                        ? message
+                        : "Sprawdź poprawność podanych danych."
+                );
+            } else if (requestError.response) {
+                setError("Nie udało się utworzyć konta. Spróbuj ponownie później.");
             } else {
                 setError("Nie udało się połączyć z serwerem. Spróbuj ponownie.");
             }

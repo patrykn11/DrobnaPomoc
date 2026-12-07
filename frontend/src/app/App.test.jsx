@@ -42,6 +42,60 @@ describe("App", () => {
         expect(await screen.findByRole("heading", { name: "Zaloguj się" })).toBeInTheDocument();
     });
 
+    it("po zalogowaniu wraca na pierwotnie żądaną stronę", async () => {
+        api.post.mockResolvedValueOnce({
+            data: { access: "access", refresh: "refresh" }
+        });
+        api.get.mockResolvedValueOnce({
+            data: {
+                id: 1,
+                username: "jan",
+                first_name: "Jan",
+                last_name: "Kowalski"
+            }
+        });
+
+        renderAt(["/orders"]);
+
+        fireEvent.change(await screen.findByLabelText("Nazwa użytkownika"), {
+            target: { value: "jan" }
+        });
+        fireEvent.change(screen.getByLabelText("Hasło"), {
+            target: { value: "haslo123" }
+        });
+        fireEvent.click(screen.getByRole("button", { name: "Zaloguj się" }));
+
+        expect(await screen.findByRole("heading", { name: "Moje zlecenia" })).toBeInTheDocument();
+        expect(screen.queryByRole("heading", { name: "Witaj w DrobnaPomoc" })).toBeNull();
+    });
+
+    it("pokazuje ekran ładowania podczas przywracania zapisanej sesji", async () => {
+        let resolveMe;
+        localStorage.setItem("refreshToken", "refresh");
+        api.get.mockReturnValueOnce(
+            new Promise((resolve) => {
+                resolveMe = resolve;
+            })
+        );
+
+        renderAt(["/orders"]);
+
+        expect(screen.getByRole("status")).toHaveTextContent("Ładowanie...");
+        expect(screen.queryByRole("heading", { name: "Zaloguj się" })).toBeNull();
+
+        resolveMe({
+            data: {
+                id: 1,
+                username: "jan",
+                first_name: "Jan",
+                last_name: "Kowalski"
+            }
+        });
+
+        expect(await screen.findByRole("heading", { name: "Moje zlecenia" })).toBeInTheDocument();
+        expect(screen.queryByRole("status")).toBeNull();
+    });
+
     it("pozwala przejść między logowaniem a rejestracją", async () => {
         renderAt(["/login"]);
         fireEvent.click(await screen.findByRole("link", { name: "Rejestracja" }));

@@ -22,7 +22,7 @@ const ROLES = [
     }
 ];
 
-export function HomePage() {
+export function HomePage({ onVerification }) {
     const [selectedRole, setSelectedRole] = useState("client");
     const navigate = useNavigate();
 
@@ -72,7 +72,7 @@ export function HomePage() {
                 {selectedRole === "contractor" && (
                     <div className="role-view">
                         <ContractorOnboardingCTA
-                            onAction={() => alert("Formularz profilu wykonawcy - w przygotowaniu")}
+                            onAction={onVerification || (() => navigate("/verification"))}
                         />
                     </div>
                 )}
