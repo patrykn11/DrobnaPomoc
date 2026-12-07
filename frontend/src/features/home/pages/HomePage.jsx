@@ -22,7 +22,7 @@ const ROLES = [
     }
 ];
 
-export function HomePage() {
+export function HomePage({ onVerification }) {
     const [selectedRole, setSelectedRole] = useState("client");
     const navigate = useNavigate();
 
@@ -34,11 +34,7 @@ export function HomePage() {
                     Szybka i bezpieczna pomoc w codziennych sprawach domowych.
                 </p>
 
-                <div
-                    className="role-switcher"
-                    role="group"
-                    aria-label="Wybierz rolę użytkownika"
-                >
+                <div className="role-switcher" role="group" aria-label="Wybierz rolę użytkownika">
                     {ROLES.map((role) => {
                         const isSelected = selectedRole === role.id;
                         return (
@@ -79,7 +75,7 @@ export function HomePage() {
                 {selectedRole === "contractor" && (
                     <div className="role-view">
                         <ContractorOnboardingCTA
-                            onAction={() => alert("Formularz profilu wykonawcy - w przygotowaniu")}
+                            onAction={onVerification || (() => navigate("/verification"))}
                         />
                     </div>
                 )}

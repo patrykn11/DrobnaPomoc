@@ -46,6 +46,14 @@ export function AppLayout({ children }) {
     const { pathname } = useLocation();
     const [sidebarOpen, setSidebarOpen] = useState(false);
 
+    const navigationItems = [
+        ...menuItems,
+        { icon: "user", label: "Zostań wykonawcą", to: "/verification" },
+        ...(user?.is_consultant || user?.roles?.includes("consultant")
+            ? [{ icon: "list", label: "Weryfikacja zgłoszeń", to: "/consultant/verification" }]
+            : [])
+    ];
+
     return (
         <div className="app-shell">
             <header className="topbar">
@@ -103,7 +111,7 @@ export function AppLayout({ children }) {
                     </div>
 
                     <nav aria-label="Menu główne">
-                        {menuItems.map((item) => {
+                        {navigationItems.map((item) => {
                             const active = isMenuItemActive(pathname, item.to);
                             return (
                                 <Link
