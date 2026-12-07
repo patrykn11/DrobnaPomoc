@@ -90,7 +90,9 @@ describe("OrderDetailPage", () => {
 
         renderPage();
 
-        expect(await screen.findByRole("heading", { name: "Nie znaleziono zlecenia" })).toBeInTheDocument();
+        expect(
+            await screen.findByRole("heading", { name: "Nie znaleziono zlecenia" })
+        ).toBeInTheDocument();
         expect(screen.getAllByRole("link", { name: /Wróć do moich zleceń/i })[0]).toHaveAttribute(
             "href",
             "/orders"
@@ -119,7 +121,12 @@ describe("OrderDetailPage", () => {
     it("ukrywa przycisk Anuluj gdy status zlecenia na to nie pozwala", async () => {
         api.get
             .mockResolvedValueOnce({
-                data: { ...BASE_ORDER, status: "ASSIGNED", contractor: 2, contractor_name: "Adam Nowak" }
+                data: {
+                    ...BASE_ORDER,
+                    status: "ASSIGNED",
+                    contractor: 2,
+                    contractor_name: "Adam Nowak"
+                }
             })
             .mockResolvedValueOnce({
                 data: [{ ...SAMPLE_OFFERS[0], status: "ACCEPTED", visit_id: 99 }]
@@ -157,26 +164,14 @@ describe("OrderDetailPage", () => {
         expect(screen.queryByRole("button", { name: "Anuluj zlecenie" })).not.toBeInTheDocument();
     });
 
-    it("akceptuje ofertę po potwierdzeniu z wyborem płatności i pokazuje link do wizyty", async () => {
-        const assignedOrder = {
-            ...BASE_ORDER,
-            status: "ASSIGNED",
-            contractor: 2,
-            contractor_name: "Adam Nowak",
-            payment_method: "ONLINE"
-        };
-        const updatedOffers = [
-            { ...SAMPLE_OFFERS[0], status: "ACCEPTED", visit_id: 55 },
-            { ...SAMPLE_OFFERS[1], status: "REJECTED" }
-        ];
-
+    it("akceptuje ofertę i pokazuje wizytę nawet gdy odświeżenie danych się nie uda", async () => {
         api.get
             .mockResolvedValueOnce({ data: BASE_ORDER })
             .mockResolvedValueOnce({ data: SAMPLE_OFFERS })
-            .mockResolvedValueOnce({ data: assignedOrder })
-            .mockResolvedValueOnce({ data: updatedOffers });
+            .mockRejectedValueOnce(new Error("Network Error"))
+            .mockRejectedValueOnce(new Error("Network Error"));
         api.post.mockResolvedValueOnce({
-            data: { offer: updatedOffers[0], visit_id: 55 }
+            data: { offer: { ...SAMPLE_OFFERS[0], status: "ACCEPTED" }, visit_id: 55 }
         });
 
         renderPage();
@@ -184,21 +179,21 @@ describe("OrderDetailPage", () => {
 
         fireEvent.click(screen.getAllByRole("button", { name: "Wybierz" })[0]);
         expect(api.post).not.toHaveBeenCalled();
+        expect(screen.getByLabelText("Płatność online (wkrótce)")).toBeDisabled();
 
-        fireEvent.click(screen.getByLabelText("Płatność online"));
         fireEvent.click(screen.getByRole("button", { name: "Potwierdź wybór" }));
 
         await waitFor(() =>
             expect(api.post).toHaveBeenCalledWith("/offers/21/accept/", {
-                payment_method: "ONLINE"
+                payment_method: "CASH"
             })
         );
 
-        expect(await screen.findByText("Przypisane")).toBeInTheDocument();
-        expect(screen.getByRole("link", { name: "Przejdź do wizyty" })).toHaveAttribute(
-            "href",
-            "/visits/55"
-        );
+        const link = await screen.findByRole("link", { name: "Przejdź do wizyty" });
+        expect(link).toHaveAttribute("href", "/visits/55");
+        await waitFor(() => expect(api.get).toHaveBeenCalledTimes(4));
+        expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+        expect(screen.getByText("Przypisane")).toBeInTheDocument();
         expect(screen.getByText("Zaakceptowana")).toBeInTheDocument();
         expect(screen.getByText("Odrzucona")).toBeInTheDocument();
     });
@@ -217,7 +212,9 @@ describe("OrderDetailPage", () => {
 
         expect(await screen.findByRole("heading", { name: "Hydraulika" })).toBeInTheDocument();
         expect(screen.queryByRole("button", { name: "Anuluj zlecenie" })).not.toBeInTheDocument();
-        expect(screen.queryByRole("heading", { name: "Oferty wykonawców" })).not.toBeInTheDocument();
+        expect(
+            screen.queryByRole("heading", { name: "Oferty wykonawców" })
+        ).not.toBeInTheDocument();
         expect(api.get).toHaveBeenCalledTimes(1);
         expect(api.get).toHaveBeenCalledWith("/orders/10/");
     });

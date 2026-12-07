@@ -6,9 +6,11 @@ import {
     PAYMENT_METHOD_LABELS
 } from "../constants/orderStatus";
 
+// TODO: włączyć ONLINE po symulacji płatności (WNF-03, WS-06) - adres może się
+// ujawnić dopiero po zabezpieczeniu płatności, a tego jeszcze nie ma
 const PAYMENT_OPTIONS = [
     { value: "CASH", label: PAYMENT_METHOD_LABELS.CASH },
-    { value: "ONLINE", label: PAYMENT_METHOD_LABELS.ONLINE }
+    { value: "ONLINE", label: `${PAYMENT_METHOD_LABELS.ONLINE} (wkrótce)`, disabled: true }
 ];
 
 function getOfferStatusVariant(status) {
@@ -37,7 +39,9 @@ export function OfferCard({
     const statusVariant = getOfferStatusVariant(offer.status);
 
     return (
-        <article className={`offer-card ${offer.status === "ACCEPTED" ? "offer-card--accepted" : ""}`}>
+        <article
+            className={`offer-card ${offer.status === "ACCEPTED" ? "offer-card--accepted" : ""}`}
+        >
             <div className="offer-card__head">
                 <div>
                     <h3 className="offer-card__contractor">{contractorLabel}</h3>
@@ -79,7 +83,11 @@ export function OfferCard({
             )}
 
             {canAccept && isConfirming && (
-                <div className="confirm-panel" role="region" aria-label="Potwierdzenie wyboru oferty">
+                <div
+                    className="confirm-panel"
+                    role="region"
+                    aria-label="Potwierdzenie wyboru oferty"
+                >
                     <fieldset className="confirm-panel__payment">
                         <legend>Wybierz sposób płatności</legend>
                         <div className="confirm-panel__choices">
@@ -91,7 +99,7 @@ export function OfferCard({
                                         value={option.value}
                                         checked={paymentMethod === option.value}
                                         onChange={() => onPaymentMethodChange(option.value)}
-                                        disabled={accepting}
+                                        disabled={accepting || option.disabled}
                                     />
                                     {option.label}
                                 </label>

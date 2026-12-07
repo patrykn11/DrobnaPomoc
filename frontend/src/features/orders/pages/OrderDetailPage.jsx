@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router";
 import { getErrorMessage } from "../../../shared/api/errors";
 import "../../../shared/components/Form.css";
@@ -6,11 +6,7 @@ import { useAuth } from "../../auth/useAuth";
 import OrdersApi from "../api/ordersApi";
 import { OfferCard } from "../components/OfferCard";
 import { OrderStatusBadge } from "../components/OrderStatusBadge";
-import {
-    canCancelOrder,
-    formatDate,
-    PAYMENT_METHOD_LABELS
-} from "../constants/orderStatus";
+import { canCancelOrder, formatDate, PAYMENT_METHOD_LABELS } from "../constants/orderStatus";
 import "./OrderDetailPage.css";
 
 function formatAddress(order) {
@@ -20,8 +16,19 @@ function formatAddress(order) {
     return `${order.street} ${building}, ${order.postal_code} ${order.city}`;
 }
 
+// URL zdjęcia z backendu jest absolutny i zawiera host widziany przez proxy
+// (w Dockerze http://backend:8000). Zostawiamy samą ścieżkę /media/..., którą proxuje Vite.
+function mediaPath(url) {
+    return new URL(url, window.location.origin).pathname;
+}
+
+// key={id} czyści cały stan przy przejściu do innego zlecenia
 export function OrderDetailPage() {
     const { id } = useParams();
+    return <OrderDetail key={id} id={id} />;
+}
+
+function OrderDetail({ id }) {
     const { user } = useAuth();
 
     const [order, setOrder] = useState(null);
@@ -42,7 +49,17 @@ export function OrderDetailPage() {
     const [accepting, setAccepting] = useState(false);
     const [acceptedVisitId, setAcceptedVisitId] = useState(null);
 
+    const visitBannerRef = useRef(null);
+
     const isAuthor = Boolean(order && user && order.created_by === user.id);
+
+    // Po akceptacji baner pojawia się na górze strony, a użytkownik jest przy ofertach
+    useEffect(() => {
+        if (acceptedVisitId) {
+            visitBannerRef.current?.focus();
+            visitBannerRef.current?.scrollIntoView?.({ behavior: "smooth", block: "center" });
+        }
+    }, [acceptedVisitId]);
 
     useEffect(() => {
         let active = true;
@@ -145,21 +162,39 @@ export function OrderDetailPage() {
         setAccepting(true);
         setActionError("");
 
+        let result;
         try {
-            const result = await OrdersApi.acceptOffer(offerId, paymentMethod);
-            setAcceptedVisitId(result.visit_id);
-            setConfirmingOfferId(null);
+            result = await OrdersApi.acceptOffer(offerId, paymentMethod);
+        } catch (error) {
+            setActionError(getErrorMessage(error, "Nie udało się zaakceptować oferty."));
+            setAccepting(false);
+            return;
+        }
 
+        // Oferta jest już zaakceptowana - od razu pokazujemy wynik, a pełne dane
+        // dociągamy w tle. Błąd odświeżenia nie może wyglądać jak błąd akceptacji.
+        setAcceptedVisitId(result.visit_id);
+        setConfirmingOfferId(null);
+        setAccepting(false);
+        setOrder((current) => ({ ...current, status: "ASSIGNED", payment_method: paymentMethod }));
+        setOffers((current) =>
+            current?.map((offer) => {
+                if (offer.id === offerId) {
+                    return { ...offer, status: "ACCEPTED", visit_id: result.visit_id };
+                }
+                return offer.status === "SUBMITTED" ? { ...offer, status: "REJECTED" } : offer;
+            })
+        );
+
+        try {
             const [refreshedOrder, refreshedOffers] = await Promise.all([
                 OrdersApi.getOrder(order.id),
                 OrdersApi.getOrderOffers(order.id)
             ]);
             setOrder(refreshedOrder);
             setOffers(refreshedOffers);
-        } catch (error) {
-            setActionError(getErrorMessage(error, "Nie udało się zaakceptować oferty."));
-        } finally {
-            setAccepting(false);
+        } catch {
+            // Zostają dane ustawione lokalnie powyżej.
         }
     }
 
@@ -249,7 +284,13 @@ export function OrderDetailPage() {
             </header>
 
             {visitId && (
-                <div className="visit-banner" role="region" aria-label="Zaplanowana wizyta">
+                <div
+                    className="visit-banner"
+                    role="status"
+                    aria-label="Zaplanowana wizyta"
+                    tabIndex={-1}
+                    ref={visitBannerRef}
+                >
                     <p>
                         {order.contractor_name
                             ? `Wybrano wykonawcę: ${order.contractor_name}. Wizyta została zaplanowana.`
@@ -281,8 +322,8 @@ export function OrderDetailPage() {
 
                 {order.photo && (
                     <div className="order-detail__photo">
-                        <img src={order.photo} alt="Zdjęcie dołączone do zlecenia" />
-                        <a href={order.photo} target="_blank" rel="noreferrer">
+                        <img src={mediaPath(order.photo)} alt="Zdjęcie dołączone do zlecenia" />
+                        <a href={mediaPath(order.photo)} target="_blank" rel="noreferrer">
                             Otwórz zdjęcie w pełnym rozmiarze
                         </a>
                     </div>

@@ -12,6 +12,11 @@ export default defineConfig(({ mode }) => {
         target: env.VITE_PROXY_TARGET || 'http://localhost:8000',
         changeOrigin: true,
       },
+      // zdjęcia zleceń serwowane przez Django (MEDIA_URL)
+      '/media': {
+        target: env.VITE_PROXY_TARGET || 'http://localhost:8000',
+        changeOrigin: true,
+      },
     },
   },
   test: {
