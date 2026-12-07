@@ -155,3 +155,47 @@ def finish_visit(*, visit_id, user):
     order.status = Order.Status.AWAITING_ACCEPTANCE
     order.save(update_fields=["status", "updated_at"])
     return visit
+
+
+@transaction.atomic
+def confirm_visit(*, visit_id, user, step, answer):
+    """P1: czy praca została wykonana, P2: czy wykonano ją prawidłowo.
+
+    Odpowiada tylko zleceniodawca. "Nie" na którymkolwiek kroku to reklamacja.
+    """
+    # TODO: konsultant wprowadza P1/P2 przy zleceniu telefonicznym (UC-05)
+    # TODO: symulacja prowizji po P1 i wypłaty po P2 (WF-13)
+    order, visit = _lock_visit_and_order(visit_id, user)
+    if order.created_by_id != user.id:
+        raise PermissionDenied("Na P1 i P2 odpowiada tylko zleceniodawca.")
+    if (
+        visit.status != Visit.Status.COMPLETED
+        or order.status != Order.Status.AWAITING_ACCEPTANCE
+    ):
+        raise ValidationError("Zlecenie nie czeka na potwierdzenie wykonania.")
+
+    now = timezone.now()
+    if step == "P1":
+        if visit.p1_answer is not None:
+            raise ValidationError("Odpowiedź P1 została już udzielona.")
+        visit.p1_answer = answer
+        visit.p1_answered_at = now
+        visit.save(update_fields=["p1_answer", "p1_answered_at"])
+    else:
+        if visit.p1_answer is not True:
+            raise ValidationError("Najpierw potwierdź, że praca została wykonana (P1).")
+        if visit.p2_answer is not None:
+            raise ValidationError("Odpowiedź P2 została już udzielona.")
+        visit.p2_answer = answer
+        visit.p2_answered_at = now
+        visit.save(update_fields=["p2_answer", "p2_answered_at"])
+
+    if answer is False:
+        order.status = Order.Status.COMPLAINT
+    elif step == "P2":
+        order.status = Order.Status.COMPLETED
+    else:
+        return visit
+
+    order.save(update_fields=["status", "updated_at"])
+    return visit

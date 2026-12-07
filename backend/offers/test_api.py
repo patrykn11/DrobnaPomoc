@@ -541,3 +541,54 @@ class VisitLifecycleApiTests(OffersApiTestCase):
         )
         self.visit.refresh_from_db()
         self.assertEqual(self.visit.status, Visit.Status.SCHEDULED)
+
+
+class ConfirmVisitApiTests(OffersApiTestCase):
+    def setUp(self):
+        super().setUp()
+        offer = self.make_offer()
+        self.visit = services.accept_offer(
+            offer_id=offer.id,
+            user=self.client_user,
+            payment_method=Order.PaymentMethod.CASH,
+        )
+        services.start_visit(visit_id=self.visit.id, user=self.contractor)
+        services.finish_visit(visit_id=self.visit.id, user=self.contractor)
+
+    def confirm(self, step, answer, user=None):
+        self.client.force_authenticate(user or self.client_user)
+        return self.client.post(
+            reverse("visit-confirm", args=[self.visit.id]),
+            {"step": step, "answer": answer},
+            format="json",
+        )
+
+    def test_p1_and_p2_yes_complete_order(self):
+        # P2 przed P1 jest niemożliwe
+        self.assertEqual(
+            self.confirm("P2", True).status_code, status.HTTP_400_BAD_REQUEST
+        )
+
+        response = self.confirm("P1", True)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertTrue(response.data["p1_answer"])
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, Order.Status.AWAITING_ACCEPTANCE)
+
+        self.assertEqual(self.confirm("P2", True).status_code, status.HTTP_200_OK)
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, Order.Status.COMPLETED)
+
+    def test_p1_no_opens_complaint_and_only_client_can_answer(self):
+        self.assertEqual(
+            self.confirm("P1", True, user=self.contractor).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        self.assertEqual(self.confirm("P1", False).status_code, status.HTTP_200_OK)
+
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, Order.Status.COMPLAINT)
+        self.assertEqual(
+            self.confirm("P2", True).status_code, status.HTTP_400_BAD_REQUEST
+        )

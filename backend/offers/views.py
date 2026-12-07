@@ -13,6 +13,7 @@ from . import services
 from .models import Offer, Visit
 from .serializers import (
     AcceptOfferSerializer,
+    ConfirmVisitSerializer,
     MyOfferSerializer,
     OfferCreateSerializer,
     OfferSerializer,
@@ -124,6 +125,20 @@ class FinishVisitView(APIView):
 
     def post(self, request, pk):
         visit = services.finish_visit(visit_id=pk, user=request.user)
+        return Response(VisitSerializer(visit).data)
+
+
+class ConfirmVisitView(APIView):
+    # TODO: uprawnienia ról (zleceniodawca; konsultant przy zleceniu telefonicznym)
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk):
+        serializer = ConfirmVisitSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        visit = services.confirm_visit(
+            visit_id=pk, user=request.user, **serializer.validated_data
+        )
         return Response(VisitSerializer(visit).data)
 
 
