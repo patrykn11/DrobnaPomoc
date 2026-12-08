@@ -578,11 +578,11 @@ class ConfirmVisitApiTests(OffersApiTestCase):
         services.start_visit(visit_id=self.visit.id, user=self.contractor)
         services.finish_visit(visit_id=self.visit.id, user=self.contractor)
 
-    def confirm(self, step, answer, user=None):
+    def confirm(self, step, answer, user=None, **extra):
         self.client.force_authenticate(user or self.client_user)
         return self.client.post(
             reverse("visit-confirm", args=[self.visit.id]),
-            {"step": step, "answer": answer},
+            {"step": step, "answer": answer, **extra},
             format="json",
         )
 
@@ -619,12 +619,20 @@ class ConfirmVisitApiTests(OffersApiTestCase):
     def test_p2_no_opens_complaint(self):
         self.confirm("P1", True)
 
-        self.assertEqual(self.confirm("P2", False).status_code, status.HTTP_200_OK)
+        missing = self.confirm("P2", False, complaint_description="   ")
+        self.assertEqual(missing.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("complaint_description", missing.data)
+
+        response = self.confirm(
+            "P2", False, complaint_description="Nieszczelna uszczelka."
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
 
         self.order.refresh_from_db()
         self.visit.refresh_from_db()
         self.assertEqual(self.order.status, Order.Status.COMPLAINT)
         self.assertIs(self.visit.p2_answer, False)
+        self.assertEqual(self.visit.complaint_description, "Nieszczelna uszczelka.")
 
     def test_p2_no_saves_optional_complaint_description_and_photo(self):
         self.confirm("P1", True)

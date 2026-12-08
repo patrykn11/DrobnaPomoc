@@ -118,7 +118,11 @@ describe("VisitPage", () => {
         fireEvent.click(screen.getByRole("button", { name: "Nie" }));
 
         expect(screen.getByText("Zgłoszenie reklamacji")).toBeInTheDocument();
-        fireEvent.change(screen.getByLabelText(/^Opis reklamacji/), {
+        fireEvent.click(screen.getByRole("button", { name: "Zgłoś reklamację" }));
+        expect(screen.getByText("Opisz powód reklamacji.")).toBeInTheDocument();
+        expect(api.post).toHaveBeenCalledTimes(1);
+
+        fireEvent.change(screen.getByLabelText("Opis reklamacji"), {
             target: { value: "Kran nadal kapie." }
         });
         fireEvent.change(screen.getByLabelText(/^Zdjęcie/), {

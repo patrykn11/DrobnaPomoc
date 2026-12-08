@@ -31,6 +31,7 @@ export function ClientVisitConfirmation({ visit, onUpdated }) {
     const [error, setError] = useState("");
     const [complaintOpen, setComplaintOpen] = useState(false);
     const [description, setDescription] = useState("");
+    const [descriptionError, setDescriptionError] = useState("");
     const [photo, setPhoto] = useState(null);
     const [photoError, setPhotoError] = useState("");
 
@@ -70,13 +71,19 @@ export function ClientVisitConfirmation({ visit, onUpdated }) {
     async function submitAnswer(value, complaintDetails) {
         setSaving(true);
         setError("");
+        setDescriptionError("");
         setPhotoError("");
         try {
             onUpdated(await OffersApi.confirmVisit(visit.id, step, value, complaintDetails));
         } catch (requestError) {
             const fieldErrors = getFieldErrors(requestError);
-            if (fieldErrors.complaint_photo) {
-                setPhotoError("Nie udało się odczytać zdjęcia. Wybierz inny plik.");
+            if (fieldErrors.complaint_description || fieldErrors.complaint_photo) {
+                if (fieldErrors.complaint_description) {
+                    setDescriptionError(fieldErrors.complaint_description);
+                }
+                if (fieldErrors.complaint_photo) {
+                    setPhotoError("Nie udało się odczytać zdjęcia. Wybierz inny plik.");
+                }
             } else {
                 setError(getErrorMessage(requestError, "Nie udało się zapisać odpowiedzi."));
             }
@@ -88,6 +95,7 @@ export function ClientVisitConfirmation({ visit, onUpdated }) {
     function handleNoClick() {
         if (step === "P2") {
             setError("");
+            setDescriptionError("");
             setPhotoError("");
             setComplaintOpen(true);
             return;
@@ -97,8 +105,13 @@ export function ClientVisitConfirmation({ visit, onUpdated }) {
 
     function handleComplaintSubmit(event) {
         event.preventDefault();
+        const trimmedDescription = description.trim();
+        if (!trimmedDescription) {
+            setDescriptionError("Opisz powód reklamacji.");
+            return;
+        }
         submitAnswer(false, {
-            complaint_description: description.trim(),
+            complaint_description: trimmedDescription,
             complaint_photo: photo
         });
     }
@@ -116,17 +129,22 @@ export function ClientVisitConfirmation({ visit, onUpdated }) {
                     </div>
                 )}
                 <p className="visit-actions__question">Zgłoszenie reklamacji</p>
-                <p>Możesz opisać problem i dodać zdjęcie, żeby ułatwić konsultantowi ocenę.</p>
+                <p>Opisz problem, żeby ułatwić konsultantowi ocenę. Możesz też dodać zdjęcie.</p>
 
                 <FormField
                     as="textarea"
                     id="visit-complaint-description"
                     label="Opis reklamacji"
-                    optional
                     hint="Opisz krótko, co wymaga poprawy."
+                    error={descriptionError}
                     value={description}
                     disabled={saving}
-                    onChange={(event) => setDescription(event.target.value)}
+                    onChange={(event) => {
+                        setDescription(event.target.value);
+                        if (descriptionError) {
+                            setDescriptionError("");
+                        }
+                    }}
                 />
 
                 {photo ? (
@@ -174,6 +192,7 @@ export function ClientVisitConfirmation({ visit, onUpdated }) {
                         onClick={() => {
                             setComplaintOpen(false);
                             setError("");
+                            setDescriptionError("");
                             setPhotoError("");
                         }}
                     >

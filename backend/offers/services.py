@@ -190,11 +190,14 @@ def confirm_visit(
             raise ValidationError("Najpierw potwierdź, że praca została wykonana (P1).")
         if visit.p2_answer is not None:
             raise ValidationError("Odpowiedź P2 została już udzielona.")
+        cleaned_description = complaint_description.strip()
+        if not answer and not cleaned_description:
+            raise ValidationError({"complaint_description": "Opisz powód reklamacji."})
         visit.p2_answer = answer
         visit.p2_answered_at = now
         update_fields = ["p2_answer", "p2_answered_at"]
         if not answer:
-            visit.complaint_description = complaint_description.strip()
+            visit.complaint_description = cleaned_description
             update_fields.append("complaint_description")
             if complaint_photo is not None:
                 visit.complaint_photo = complaint_photo
