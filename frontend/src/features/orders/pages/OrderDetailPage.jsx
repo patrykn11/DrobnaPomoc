@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useLocation, useParams } from "react-router";
+import { Link, Navigate, useMatch, useParams } from "react-router";
 import { getErrorMessage } from "../../../shared/api/errors";
 import "../../../shared/components/Form.css";
+import { isConsultant } from "../../auth/roles";
 import { useAuth } from "../../auth/useAuth";
 import OrdersApi from "../api/ordersApi";
 import { OfferCard } from "../components/OfferCard";
@@ -30,7 +31,7 @@ export function OrderDetailPage() {
 
 function OrderDetail({ id }) {
     const { user } = useAuth();
-    const location = useLocation();
+    const phoneOrderMatch = useMatch("/consultant/phone-orders/:id");
 
     const [order, setOrder] = useState(null);
     const [loadError, setLoadError] = useState("");
@@ -53,13 +54,9 @@ function OrderDetail({ id }) {
     const visitBannerRef = useRef(null);
 
     const isAuthor = Boolean(order && user && order.created_by === user.id);
-    const backToPhoneOrders =
-        location.state?.from === "/consultant/phone-orders" ||
-        (user?.roles?.includes("consultant") && order?.channel === "PHONE");
+    const backToPhoneOrders = Boolean(phoneOrderMatch);
     const backPath = backToPhoneOrders ? "/consultant/phone-orders" : "/orders";
-    const backLabel = backToPhoneOrders
-        ? "Wróć do zleceń telefonicznych"
-        : "Wróć do moich zleceń";
+    const backLabel = backToPhoneOrders ? "Wróć do zleceń telefonicznych" : "Wróć do moich zleceń";
 
     // Po akceptacji baner pojawia się na górze strony, a użytkownik jest przy ofertach
     useEffect(() => {
@@ -203,6 +200,15 @@ function OrderDetail({ id }) {
             setOffers(refreshedOffers);
         } catch {
             // Zostają dane ustawione lokalnie powyżej.
+        }
+    }
+
+    if (order && isConsultant(user)) {
+        if (order.channel === "PHONE" && !backToPhoneOrders) {
+            return <Navigate to={`/consultant/phone-orders/${id}`} replace />;
+        }
+        if (order.channel === "WEB" && backToPhoneOrders) {
+            return <Navigate to={`/orders/${id}`} replace />;
         }
     }
 

@@ -45,6 +45,7 @@ export function AppRoutes() {
                             path="/consultant/phone-orders"
                             element={<ConsultantPhoneOrdersPage />}
                         />
+                        <Route path="/consultant/phone-orders/:id" element={<OrderDetailPage />} />
                     </Route>
                 </Route>
             </Route>

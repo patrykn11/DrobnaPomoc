@@ -285,11 +285,7 @@ function PhoneOrderCard({ order }) {
                     <dd>{`${address}, ${order.postal_code} ${order.city}`}</dd>
                 </div>
             </dl>
-            <Link
-                className="btn btn--secondary"
-                to={`/orders/${order.id}`}
-                state={{ from: "/consultant/phone-orders" }}
-            >
+            <Link className="btn btn--secondary" to={`/consultant/phone-orders/${order.id}`}>
                 Szczegóły zlecenia
             </Link>
         </article>

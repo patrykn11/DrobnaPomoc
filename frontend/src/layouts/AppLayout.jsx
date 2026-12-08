@@ -30,6 +30,9 @@ function isMenuItemActive(pathname, to) {
             (pathname.startsWith("/orders/") && pathname !== "/orders/new")
         );
     }
+    if (to === "/consultant/phone-orders") {
+        return pathname === to || pathname.startsWith(`${to}/`);
+    }
     return pathname === to;
 }
 
@@ -49,14 +52,8 @@ function displayName(user) {
 
 export function AppLayout({ children }) {
     const { user, logout } = useAuth();
-    const location = useLocation();
-    const { pathname } = location;
+    const { pathname } = useLocation();
     const [sidebarOpen, setSidebarOpen] = useState(false);
-
-    const isPhoneOrderDetail =
-        isConsultant(user) &&
-        /^\/orders\/\d+\/?$/.test(pathname) &&
-        location.state?.from === "/consultant/phone-orders";
 
     const navigationItems = [
         ...menuItems,
@@ -130,9 +127,7 @@ export function AppLayout({ children }) {
 
                     <nav aria-label="Menu główne">
                         {navigationItems.map((item) => {
-                            const active = isPhoneOrderDetail
-                                ? item.to === "/consultant/phone-orders"
-                                : isMenuItemActive(pathname, item.to);
+                            const active = isMenuItemActive(pathname, item.to);
                             return (
                                 <Link
                                     key={item.to}

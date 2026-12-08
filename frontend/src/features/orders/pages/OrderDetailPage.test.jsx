@@ -73,6 +73,7 @@ function renderPage(user = AUTHOR_USER, orderId = "10", initialEntry = `/orders/
             <MemoryRouter initialEntries={[initialEntry]}>
                 <Routes>
                     <Route path="/orders/:id" element={<OrderDetailPage />} />
+                    <Route path="/consultant/phone-orders/:id" element={<OrderDetailPage />} />
                 </Routes>
             </MemoryRouter>
         </AuthContext.Provider>
@@ -232,10 +233,7 @@ describe("OrderDetailPage", () => {
             }
         });
 
-        renderPage(consultant, "10", {
-            pathname: "/orders/10",
-            state: { from: "/consultant/phone-orders" }
-        });
+        renderPage(consultant, "10", "/consultant/phone-orders/10");
 
         const backLink = await screen.findByRole("link", {
             name: /Wróć do zleceń telefonicznych/i
@@ -251,7 +249,7 @@ describe("OrderDetailPage", () => {
             username: "konsultant",
             roles: ["client", "consultant"]
         };
-        api.get.mockResolvedValueOnce({
+        api.get.mockResolvedValue({
             data: {
                 ...BASE_ORDER,
                 channel: "PHONE",
