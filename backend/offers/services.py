@@ -179,30 +179,33 @@ def confirm_visit(
         raise ValidationError("Zlecenie nie czeka na potwierdzenie wykonania.")
 
     now = timezone.now()
+    cleaned_description = complaint_description.strip()
     if step == "P1":
         if visit.p1_answer is not None:
             raise ValidationError("Odpowiedź P1 została już udzielona.")
+        if not answer and not cleaned_description:
+            raise ValidationError({"complaint_description": "Opisz, co się stało."})
         visit.p1_answer = answer
         visit.p1_answered_at = now
-        visit.save(update_fields=["p1_answer", "p1_answered_at"])
+        update_fields = ["p1_answer", "p1_answered_at"]
     else:
         if visit.p1_answer is not True:
             raise ValidationError("Najpierw potwierdź, że praca została wykonana (P1).")
         if visit.p2_answer is not None:
             raise ValidationError("Odpowiedź P2 została już udzielona.")
-        cleaned_description = complaint_description.strip()
         if not answer and not cleaned_description:
             raise ValidationError({"complaint_description": "Opisz powód reklamacji."})
         visit.p2_answer = answer
         visit.p2_answered_at = now
         update_fields = ["p2_answer", "p2_answered_at"]
-        if not answer:
-            visit.complaint_description = cleaned_description
-            update_fields.append("complaint_description")
-            if complaint_photo is not None:
-                visit.complaint_photo = complaint_photo
-                update_fields.append("complaint_photo")
-        visit.save(update_fields=update_fields)
+
+    if not answer:
+        visit.complaint_description = cleaned_description
+        update_fields.append("complaint_description")
+        if complaint_photo is not None:
+            visit.complaint_photo = complaint_photo
+            update_fields.append("complaint_photo")
+    visit.save(update_fields=update_fields)
 
     if step == "P1":
         if answer:
