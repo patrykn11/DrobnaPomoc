@@ -139,7 +139,7 @@ class Order(models.Model):
         decimal_places=2,
         null=True,
         blank=True,
-        validators=[MinValueValidator(Decimal("0.00"))],
+        validators=[MinValueValidator(Decimal("0.01"))],
         verbose_name="Cena ustalona telefonicznie (zł)",
     )
     payment_method = models.CharField(

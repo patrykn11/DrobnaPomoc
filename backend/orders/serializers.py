@@ -40,7 +40,7 @@ class PhoneOrderCreateSerializer(OrderCreateSerializer):
     quoted_price = serializers.DecimalField(
         max_digits=10,
         decimal_places=2,
-        min_value=Decimal("0.00"),
+        min_value=Decimal("0.01"),
     )
 
     class Meta(OrderCreateSerializer.Meta):
@@ -72,9 +72,9 @@ class OrderListSerializer(serializers.ModelSerializer):
 class OrderDetailSerializer(serializers.ModelSerializer):
     """Pełne szczegóły zlecenia z adresem.
 
-    Widoczne wyłącznie dla autora zlecenia i (po akceptacji oferty) wybranego
-    wykonawcy - pilnuje tego queryset w OrderDetailView.
-    """
+    Widoczne dla autora zlecenia, konsultantów (w przypadku zleceń
+    telefonicznych) oraz przypisanego wykonawcy.
+    Dostęp kontroluje queryset w OrderDetailView."""
 
     category_name = serializers.CharField(source="category.name", read_only=True)
     contractor_name = serializers.SerializerMethodField()

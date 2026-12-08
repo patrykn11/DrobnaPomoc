@@ -72,8 +72,8 @@ def create_order(
             errors["recipient_phone"] = "Podaj numer telefonu osoby dzwoniącej."
         if not recipient_consent:
             errors["recipient_consent"] = "Potwierdź ustną zgodę osoby dzwoniącej."
-        if quoted_price is None or quoted_price < 0:
-            errors["quoted_price"] = "Podaj ustaloną cenę (nieujemną)."
+        if quoted_price is None or quoted_price <= 0:
+            errors["quoted_price"] = "Podaj ustaloną cenę większą od zera."
 
     if errors:
         raise ValidationError(errors)
