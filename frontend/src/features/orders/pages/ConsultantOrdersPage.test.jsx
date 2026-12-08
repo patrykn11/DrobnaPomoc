@@ -34,3 +34,22 @@ it("shows both phone contacts and accepted amount in details", async () => {
     expect(screen.getByRole("link", { name: "600700800" })).toHaveAttribute("href", "tel:600700800");
     expect(screen.getAllByText("150 zł").length).toBeGreaterThan(0);
 });
+
+it.each([
+    [false, null, "UNDER_CLARIFICATION", "Wyjaśnienie niewykonania pracy", "Zdjęcie do wyjaśnienia"],
+    [true, false, "COMPLAINT", "Opis reklamacji", "Zdjęcie reklamacji"]
+])("shows the reason with the correct label for P1=%s and P2=%s", async (p1, p2, status, label, photoLabel) => {
+    useAuth.mockReturnValue({ user: { roles: ["consultant"] } });
+    api.get.mockResolvedValue({ data: {
+        id: 1, status, offers: [{ id: 2, price: "150.00", visits: [{
+            id: 3, p1_answer: p1, p2_answer: p2,
+            complaint_description: "Wykonawca nie wykonał uzgodnionych prac.",
+            complaint_photo: "/media/visits/complaints/problem.png"
+        }] }]
+    } });
+    show("/consultant/orders/1");
+    expect(await screen.findByText(label)).toBeInTheDocument();
+    expect(screen.getByText("Wykonawca nie wykonał uzgodnionych prac.")).toBeInTheDocument();
+    expect(screen.getByText(photoLabel)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Zobacz zdjęcie" })).toHaveAttribute("href", "/media/visits/complaints/problem.png");
+});

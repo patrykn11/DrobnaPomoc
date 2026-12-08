@@ -50,7 +50,7 @@ function Detail({ order }) {
                 {offer.visits.map((visit) => <div className="consultant-visit" key={visit.id}><h4>Wizyta #{visit.id} · {visit.status}</h4><Facts rows={[
                     ["Zaplanowana data", formatDate(visit.scheduled_date)], ["Rozpoczęto", timestamp(visit.started_at)], ["Zakończono", timestamp(visit.finished_at)],
                     ["Czy praca została wykonana?", answer(visit.p1_answer)], ["Odpowiedź o wykonaniu", timestamp(visit.p1_answered_at)],
-                    ["Czy praca została wykonana prawidłowo?", answer(visit.p2_answer)], ["Odpowiedź o jakości", timestamp(visit.p2_answered_at)], ["Powód anulowania", visit.cancel_reason], ["Opis reklamacji", visit.complaint_description], ["Zdjęcie reklamacji", visit.complaint_photo && <a href={visit.complaint_photo} target="_blank" rel="noreferrer">Zobacz zdjęcie</a>]
+                    ["Czy praca została wykonana prawidłowo?", answer(visit.p2_answer)], ["Odpowiedź o jakości", timestamp(visit.p2_answered_at)], ["Powód anulowania", visit.cancel_reason], [visit.p1_answer === false ? "Wyjaśnienie niewykonania pracy" : "Opis reklamacji", visit.complaint_description], [visit.p1_answer === false ? "Zdjęcie do wyjaśnienia" : "Zdjęcie reklamacji", visit.complaint_photo && <a href={visit.complaint_photo} target="_blank" rel="noreferrer">Zobacz zdjęcie</a>]
                 ]} /></div>)}
             </article>)}
         </section>
