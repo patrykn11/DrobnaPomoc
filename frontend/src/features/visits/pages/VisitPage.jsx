@@ -91,18 +91,46 @@ export function VisitPage() {
             );
         }
 
+        // WS-09: kod podaje wykonawca, a zleceniodawca tylko porównuje.
+        // Gdyby zleceniodawca podał kod pierwszy, oszust mógłby po prostu potwierdzić.
         return (
-            <div className="visit-code" aria-labelledby="visit-code-label">
-                <p className="visit-code__label" id="visit-code-label">
-                    Kod wizyty
-                </p>
-                <p className="visit-code__value">{visit.code}</p>
-                <p className="visit-code__hint">
-                    {isContractor
-                        ? "Przy drzwiach poproś o kod i sprawdź, czy jest taki sam jak tutaj."
-                        : "Gdy wykonawca przyjdzie, porównajcie kod na głos. Jeśli się nie zgadza, nie wpuszczaj tej osoby i zadzwoń do konsultanta."}
-                </p>
-            </div>
+            <>
+                {!isContractor && (
+                    <div
+                        className="visit-warning"
+                        role="note"
+                        aria-labelledby="visit-warning-title"
+                    >
+                        <p className="visit-warning__title" id="visit-warning-title">
+                            Ważne dla Twojego bezpieczeństwa
+                        </p>
+                        <p className="visit-warning__lead">
+                            Nie podawaj nikomu tego kodu. Zapytaj wykonawcę o kod.
+                        </p>
+                        <ol className="visit-warning__steps">
+                            <li>Gdy wykonawca przyjdzie, poproś, żeby to on podał kod.</li>
+                            <li>Sprawdź, czy kod jest taki sam jak poniżej.</li>
+                            <li>Wpuść wykonawcę tylko wtedy, gdy kod się zgadza.</li>
+                        </ol>
+                        <p className="visit-warning__lead">
+                            Jeśli kod się nie zgadza albo przyszła inna osoba, nie otwieraj drzwi i
+                            zadzwoń do konsultanta.
+                        </p>
+                    </div>
+                )}
+
+                <div className="visit-code" aria-labelledby="visit-code-label">
+                    <p className="visit-code__label" id="visit-code-label">
+                        Kod wizyty
+                    </p>
+                    <p className="visit-code__value">{visit.code}</p>
+                    <p className="visit-code__hint">
+                        {isContractor
+                            ? "Przy drzwiach podaj ten kod zleceniodawcy. Nie proś go o podanie kodu."
+                            : "Ten kod musi podać wykonawca."}
+                    </p>
+                </div>
+            </>
         );
     }
 
