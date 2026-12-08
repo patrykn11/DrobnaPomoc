@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link, Outlet, useLocation } from "react-router";
+import { isContractor } from "../features/auth/roles";
 import { useAuth } from "../features/auth/useAuth";
 import { Brand } from "../shared/components/Brand";
 import { Icon } from "../shared/components/Icons";
@@ -8,8 +9,10 @@ import "./AppLayout.css";
 const menuItems = [
     { icon: "home", label: "Strona główna", to: "/" },
     { icon: "list", label: "Moje zlecenia", to: "/orders" },
-    { icon: "plus", label: "Złóż zlecenie", to: "/orders/new" },
-    // TODO: pozycje wykonawcy tylko dla zweryfikowanych wykonawców (feat/roles)
+    { icon: "plus", label: "Złóż zlecenie", to: "/orders/new" }
+];
+
+const contractorMenuItems = [
     { icon: "search", label: "Otwarte zlecenia", to: "/offers/open" },
     { icon: "tag", label: "Moje oferty", to: "/offers/my" }
 ];
@@ -51,7 +54,10 @@ export function AppLayout({ children }) {
 
     const navigationItems = [
         ...menuItems,
-        { icon: "user", label: "Zostań wykonawcą", to: "/verification" },
+        // Zweryfikowany wykonawca widzi swoje zakładki, pozostali - formularz zgłoszenia
+        ...(isContractor(user)
+            ? contractorMenuItems
+            : [{ icon: "user", label: "Zostań wykonawcą", to: "/verification" }]),
         ...(user?.is_consultant || user?.roles?.includes("consultant")
             ? [{ icon: "list", label: "Weryfikacja zgłoszeń", to: "/consultant/verification" }]
             : [])

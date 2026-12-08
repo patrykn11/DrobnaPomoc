@@ -1,4 +1,5 @@
 import { Navigate, Outlet, useLocation } from "react-router";
+import { isContractor } from "../features/auth/roles";
 import { useAuth } from "../features/auth/useAuth";
 
 function Loader() {
@@ -36,6 +37,18 @@ export function GuestRoute() {
         const from = location.state?.from;
         const target = from ? `${from.pathname}${from.search || ""}` : "/";
         return <Navigate to={target} replace />;
+    }
+
+    return <Outlet />;
+}
+
+// Używać wewnątrz ProtectedRoute - wtedy użytkownik jest już wczytany.
+// Niezweryfikowany użytkownik trafia do formularza zgłoszenia wykonawcy.
+export function ContractorRoute() {
+    const { user } = useAuth();
+
+    if (!isContractor(user)) {
+        return <Navigate to="/verification" replace />;
     }
 
     return <Outlet />;
