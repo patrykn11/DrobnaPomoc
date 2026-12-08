@@ -5,6 +5,7 @@ from django.test import TestCase
 
 from accounts.models import Role, User
 from contractor_verification.models import VerificationQuestion
+from offers.models import Offer, Visit
 from orders.models import Order
 
 
@@ -13,8 +14,11 @@ class SeedDemoCommandTests(TestCase):
         call_command("seed_demo", stdout=StringIO())
         call_command("seed_demo", stdout=StringIO())
 
-        self.assertEqual(User.objects.count(), 4)
+        self.assertEqual(User.objects.count(), 5)
         self.assertTrue(User.objects.get(username="jan").has_role(Role.Code.CONTRACTOR))
+        self.assertTrue(
+            User.objects.get(username="marek").has_role(Role.Code.CONTRACTOR)
+        )
         self.assertFalse(
             User.objects.get(username="piotr").has_role(Role.Code.CONTRACTOR)
         )
@@ -23,6 +27,10 @@ class SeedDemoCommandTests(TestCase):
         )
         self.assertEqual(VerificationQuestion.objects.count(), 3)
         self.assertEqual(
-            Order.objects.filter(status=Order.Status.AWAITING_OFFERS).count(), 3
+            Order.objects.filter(status=Order.Status.AWAITING_OFFERS).count(), 2
         )
+        self.assertEqual(Offer.objects.filter(status=Offer.Status.SUBMITTED).count(), 2)
+        visit = Visit.objects.get()
+        self.assertEqual(visit.status, Visit.Status.SCHEDULED)
+        self.assertEqual(visit.offer.order.status, Order.Status.ASSIGNED)
         self.assertTrue(User.objects.get(username="anna").check_password("Demo1234!"))
