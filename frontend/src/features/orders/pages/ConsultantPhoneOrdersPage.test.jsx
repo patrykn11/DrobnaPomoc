@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import OrdersApi from "../api/ordersApi";
@@ -54,6 +54,64 @@ describe("ConsultantPhoneOrdersPage", () => {
         expect(screen.getByText("Jan Kowalski")).toBeInTheDocument();
         expect(screen.getByText("500600700")).toBeInTheDocument();
         expect(screen.getByText("120 zł")).toBeInTheDocument();
+    });
+
+    it("ponawia pobieranie kategorii po błędzie i udostępnia formularz bez odświeżania strony", async () => {
+        let resolveCategories;
+        OrdersApi.getCategories
+            .mockRejectedValueOnce({ response: { status: 503 } })
+            .mockReturnValueOnce(
+                new Promise((resolve) => {
+                    resolveCategories = resolve;
+                })
+            );
+        OrdersApi.getPhoneOrders.mockResolvedValue([]);
+        renderPage();
+
+        fireEvent.click(await screen.findByRole("button", { name: /Nowe zlecenie telefoniczne/i }));
+        expect(await screen.findByRole("alert")).toHaveTextContent(
+            "Nie udało się pobrać kategorii usług."
+        );
+
+        fireEvent.click(screen.getByRole("button", { name: "Spróbuj ponownie" }));
+
+        expect(screen.getByRole("status")).toHaveTextContent("Ładowanie kategorii...");
+        expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: "Spróbuj ponownie" })).not.toBeInTheDocument();
+
+        await act(async () => {
+            resolveCategories(CATEGORIES);
+        });
+
+        expect(await screen.findByRole("option", { name: "Hydraulika" })).toBeInTheDocument();
+        fireEvent.change(screen.getByLabelText("Kategoria usługi"), { target: { value: "1" } });
+        expect(screen.getByLabelText("Kategoria usługi")).toHaveValue("1");
+        expect(screen.getByRole("button", { name: "Sprawdź podsumowanie" })).toBeEnabled();
+        expect(OrdersApi.getCategories).toHaveBeenCalledTimes(2);
+    });
+
+    it("po kolejnym błędzie kategorii pozwala ponowić próbę jeszcze raz", async () => {
+        const failure = { response: { status: 503 } };
+        OrdersApi.getCategories
+            .mockRejectedValueOnce(failure)
+            .mockRejectedValueOnce(failure)
+            .mockResolvedValueOnce(CATEGORIES);
+        OrdersApi.getPhoneOrders.mockResolvedValue([]);
+        renderPage();
+
+        fireEvent.click(await screen.findByRole("button", { name: /Nowe zlecenie telefoniczne/i }));
+        fireEvent.click(await screen.findByRole("button", { name: "Spróbuj ponownie" }));
+
+        const retryButton = await screen.findByRole("button", { name: "Spróbuj ponownie" });
+        expect(retryButton).toBeEnabled();
+        expect(screen.getByRole("alert")).toHaveTextContent(
+            "Nie udało się pobrać kategorii usług."
+        );
+        fireEvent.click(retryButton);
+
+        expect(await screen.findByRole("option", { name: "Hydraulika" })).toBeInTheDocument();
+        expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+        expect(OrdersApi.getCategories).toHaveBeenCalledTimes(3);
     });
 
     it("wymaga zgody, danych dzwoniącego i poprawnej ceny", async () => {

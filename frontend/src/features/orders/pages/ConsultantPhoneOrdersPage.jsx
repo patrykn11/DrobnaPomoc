@@ -300,6 +300,7 @@ export function ConsultantPhoneOrdersPage() {
     const [orders, setOrders] = useState(null);
     const [categories, setCategories] = useState([]);
     const [loadingCategories, setLoadingCategories] = useState(true);
+    const [categoriesAttempt, setCategoriesAttempt] = useState(0);
     const [error, setError] = useState("");
     const [categoriesError, setCategoriesError] = useState("");
     const [formOpen, setFormOpen] = useState(false);
@@ -314,7 +315,10 @@ export function ConsultantPhoneOrdersPage() {
         let active = true;
         OrdersApi.getCategories()
             .then((data) => {
-                if (active) setCategories(data);
+                if (active) {
+                    setCategories(data);
+                    setCategoriesError("");
+                }
             })
             .catch((failure) => {
                 if (active)
@@ -328,7 +332,7 @@ export function ConsultantPhoneOrdersPage() {
         return () => {
             active = false;
         };
-    }, []);
+    }, [categoriesAttempt]);
 
     useEffect(() => {
         let active = true;
@@ -351,6 +355,12 @@ export function ConsultantPhoneOrdersPage() {
             active = false;
         };
     }, [reload]);
+
+    function handleRetryCategories() {
+        setCategoriesError("");
+        setLoadingCategories(true);
+        setCategoriesAttempt((attempt) => attempt + 1);
+    }
 
     function changeValue(field, value) {
         setValues((current) => ({ ...current, [field]: value }));
@@ -445,7 +455,15 @@ export function ConsultantPhoneOrdersPage() {
                     </div>
                     {categoriesError ? (
                         <div className="form-alert" role="alert">
-                            {categoriesError}
+                            <p>{categoriesError}</p>
+                            <button
+                                className="btn btn--secondary"
+                                type="button"
+                                onClick={handleRetryCategories}
+                                disabled={loadingCategories}
+                            >
+                                Spróbuj ponownie
+                            </button>
                         </div>
                     ) : loadingCategories ? (
                         <p role="status">Ładowanie kategorii...</p>
