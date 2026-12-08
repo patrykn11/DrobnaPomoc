@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import api from "../../../shared/api/api";
@@ -6,7 +6,8 @@ import { VisitPage } from "./VisitPage";
 
 vi.mock("../../../shared/api/api", () => ({
     default: {
-        get: vi.fn()
+        get: vi.fn(),
+        post: vi.fn()
     }
 }));
 
@@ -69,6 +70,65 @@ describe("VisitPage", () => {
             "href",
             "/orders/5"
         );
+    });
+
+    it("pozwala wykonawcy rozpocząć wizytę po porównaniu kodu i ją zakończyć", async () => {
+        api.get.mockResolvedValueOnce({ data: VISIT });
+        api.post
+            .mockResolvedValueOnce({ data: { ...VISIT, status: "IN_PROGRESS" } })
+            .mockResolvedValueOnce({ data: { ...VISIT, status: "COMPLETED" } });
+        renderPage();
+
+        const start = await screen.findByRole("button", { name: "Rozpocznij wizytę" });
+        expect(start).toBeDisabled();
+        fireEvent.click(screen.getByLabelText(/Kod został porównany/));
+        fireEvent.click(start);
+
+        fireEvent.click(await screen.findByRole("button", { name: "Zakończ pracę" }));
+        expect(await screen.findByText(/wizyta została zakończona/)).toBeInTheDocument();
+        expect(api.post.mock.calls.map(([url]) => url)).toEqual([
+            "/visits/7/start/",
+            "/visits/7/finish/"
+        ]);
+        expect(screen.queryByRole("button", { name: "Zakończ pracę" })).toBeNull();
+    });
+
+    it("pyta zleceniodawcę o P1, potem o P2 i pokazuje zgłoszoną reklamację", async () => {
+        const finished = { ...VISIT, contractor: 9, status: "COMPLETED", p1_answer: null };
+        api.get.mockResolvedValueOnce({ data: finished });
+        api.post
+            .mockResolvedValueOnce({ data: { ...finished, p1_answer: true } })
+            .mockResolvedValueOnce({ data: { ...finished, p1_answer: true, p2_answer: false } });
+        renderPage();
+
+        expect(await screen.findByText("Czy praca została wykonana?")).toBeInTheDocument();
+        fireEvent.click(screen.getByRole("button", { name: "Tak" }));
+
+        expect(await screen.findByText(/wykonana prawidłowo/)).toBeInTheDocument();
+        fireEvent.click(screen.getByRole("button", { name: "Nie" }));
+
+        expect(await screen.findByText(/Zgłosiliśmy reklamację/)).toBeInTheDocument();
+        expect(api.post.mock.calls).toEqual([
+            ["/visits/7/confirm/", { step: "P1", answer: true }],
+            ["/visits/7/confirm/", { step: "P2", answer: false }]
+        ]);
+    });
+
+    it("pokazuje błąd z serwera i nie zmienia stanu, gdy start wizyty się nie uda", async () => {
+        api.get.mockResolvedValueOnce({ data: VISIT });
+        api.post.mockRejectedValueOnce({
+            response: { status: 400, data: ["Można rozpocząć tylko zaplanowaną wizytę."] }
+        });
+        renderPage();
+
+        fireEvent.click(await screen.findByLabelText(/Kod został porównany/));
+        fireEvent.click(screen.getByRole("button", { name: "Rozpocznij wizytę" }));
+
+        expect(await screen.findByRole("alert")).toHaveTextContent(
+            "Można rozpocząć tylko zaplanowaną wizytę."
+        );
+        expect(screen.getByRole("button", { name: "Rozpocznij wizytę" })).toBeEnabled();
+        expect(screen.getByText("0427")).toBeInTheDocument();
     });
 
     it("pokazuje komunikat, gdy wizyta nie istnieje lub jest cudza", async () => {
