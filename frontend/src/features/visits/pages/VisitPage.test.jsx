@@ -152,6 +152,54 @@ describe("VisitPage", () => {
         expect(config.headers["Content-Type"]).toBe("multipart/form-data");
     });
 
+    it("pozwala przekazać sprawę do wyjaśnienia z opisem i zdjęciem po P1 = nie", async () => {
+        const finished = { ...VISIT, contractor: 9, status: "COMPLETED", p1_answer: null };
+        const photo = new File(["img"], "brak.png", { type: "image/png" });
+        api.get.mockResolvedValueOnce({ data: finished });
+        api.post.mockResolvedValueOnce({
+            data: {
+                ...finished,
+                p1_answer: false,
+                complaint_description: "Praca nie została zaczęta.",
+                complaint_photo: "http://backend:8000/media/visits/complaints/brak.png"
+            }
+        });
+        renderPage();
+
+        expect(await screen.findByText("Czy praca została wykonana?")).toBeInTheDocument();
+        fireEvent.click(screen.getByRole("button", { name: "Nie" }));
+
+        expect(screen.getByText("Przekazanie sprawy do wyjaśnienia")).toBeInTheDocument();
+        fireEvent.click(screen.getByRole("button", { name: "Wyślij do wyjaśnienia" }));
+        expect(screen.getByText("Opisz, co się stało.")).toBeInTheDocument();
+        expect(api.post).not.toHaveBeenCalled();
+
+        fireEvent.change(screen.getByLabelText("Opis sytuacji"), {
+            target: { value: "Praca nie została zaczęta." }
+        });
+        fireEvent.change(screen.getByLabelText(/^Zdjęcie/), {
+            target: { files: [photo] }
+        });
+        fireEvent.click(screen.getByRole("button", { name: "Wyślij do wyjaśnienia" }));
+
+        expect(
+            await screen.findByText(/Przekazaliśmy zlecenie konsultantowi do wyjaśnienia/)
+        ).toBeInTheDocument();
+        expect(screen.getByText("Praca nie została zaczęta.")).toBeInTheDocument();
+        expect(screen.getByAltText("Zdjęcie dołączone do zgłoszenia")).toHaveAttribute(
+            "src",
+            "/media/visits/complaints/brak.png"
+        );
+        const [url, payload, config] = api.post.mock.calls[0];
+        expect(url).toBe("/visits/7/confirm/");
+        expect(payload).toBeInstanceOf(FormData);
+        expect(payload.get("step")).toBe("P1");
+        expect(payload.get("answer")).toBe("false");
+        expect(payload.get("complaint_description")).toBe("Praca nie została zaczęta.");
+        expect(payload.get("complaint_photo").name).toBe("brak.png");
+        expect(config.headers["Content-Type"]).toBe("multipart/form-data");
+    });
+
     it("pozwala zleceniodawcy ocenić wykonawcę po P2 = tak i wyświetla ocenę", async () => {
         const confirmed = {
             ...VISIT,

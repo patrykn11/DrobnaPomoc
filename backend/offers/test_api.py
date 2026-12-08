@@ -611,13 +611,59 @@ class ConfirmVisitApiTests(OffersApiTestCase):
             status.HTTP_403_FORBIDDEN,
         )
 
-        self.assertEqual(self.confirm("P1", False).status_code, status.HTTP_200_OK)
+        missing = self.confirm("P1", False, complaint_description="   ")
+        self.assertEqual(missing.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("complaint_description", missing.data)
+
+        response = self.confirm(
+            "P1", False, complaint_description="Wykonawca nie wykonał usługi."
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
 
         self.order.refresh_from_db()
+        self.visit.refresh_from_db()
         self.assertEqual(self.order.status, Order.Status.UNDER_CLARIFICATION)
+        self.assertEqual(
+            self.visit.complaint_description, "Wykonawca nie wykonał usługi."
+        )
         self.assertEqual(
             self.confirm("P2", True).status_code, status.HTTP_400_BAD_REQUEST
         )
+
+    def test_p1_no_saves_description_and_optional_photo(self):
+        with tempfile.TemporaryDirectory() as media_dir:
+            with override_settings(MEDIA_ROOT=media_dir):
+                image_buffer = io.BytesIO()
+                Image.new("RGB", (10, 10), color="red").save(image_buffer, format="PNG")
+                photo = SimpleUploadedFile(
+                    "brak_pracy.png", image_buffer.getvalue(), content_type="image/png"
+                )
+
+                self.client.force_authenticate(self.client_user)
+                response = self.client.post(
+                    reverse("visit-confirm", args=[self.visit.id]),
+                    {
+                        "step": "P1",
+                        "answer": False,
+                        "complaint_description": "  Praca nie została zaczęta.  ",
+                        "complaint_photo": photo,
+                    },
+                    format="multipart",
+                )
+
+                self.assertEqual(response.status_code, status.HTTP_200_OK)
+                self.assertEqual(
+                    response.data["complaint_description"],
+                    "Praca nie została zaczęta.",
+                )
+                self.assertIn("brak_pracy", response.data["complaint_photo"])
+                self.order.refresh_from_db()
+                self.visit.refresh_from_db()
+                self.assertEqual(self.order.status, Order.Status.UNDER_CLARIFICATION)
+                self.assertEqual(
+                    self.visit.complaint_description, "Praca nie została zaczęta."
+                )
+                self.assertTrue(bool(self.visit.complaint_photo))
 
     def test_p2_no_opens_complaint(self):
         self.confirm("P1", True)

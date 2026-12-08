@@ -8,6 +8,27 @@ const QUESTIONS = {
     P2: "Czy praca została wykonana prawidłowo i nie wymaga poprawek?"
 };
 
+const REJECTION_COPY = {
+    P1: {
+        title: "Przekazanie sprawy do wyjaśnienia",
+        intro: "Opisz, co się stało, żeby konsultant mógł szybko wyjaśnić sprawę. Możesz też dodać zdjęcie.",
+        label: "Opis sytuacji",
+        hint: "Opisz krótko, dlaczego praca nie została wykonana.",
+        emptyError: "Opisz, co się stało.",
+        submitLabel: "Wyślij do wyjaśnienia",
+        photoAlt: "Zdjęcie dołączone do zgłoszenia"
+    },
+    P2: {
+        title: "Zgłoszenie reklamacji",
+        intro: "Opisz problem, żeby ułatwić konsultantowi ocenę. Możesz też dodać zdjęcie.",
+        label: "Opis reklamacji",
+        hint: "Opisz krótko, co wymaga poprawy.",
+        emptyError: "Opisz powód reklamacji.",
+        submitLabel: "Zgłoś reklamację",
+        photoAlt: "Zdjęcie dołączone do reklamacji"
+    }
+};
+
 function mediaPath(url) {
     return new URL(url, window.location.origin).pathname;
 }
@@ -29,7 +50,7 @@ function getOutcome(visit) {
 export function ClientVisitConfirmation({ visit, onUpdated }) {
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState("");
-    const [complaintOpen, setComplaintOpen] = useState(false);
+    const [formOpen, setFormOpen] = useState(false);
     const [description, setDescription] = useState("");
     const [descriptionError, setDescriptionError] = useState("");
     const [photo, setPhoto] = useState(null);
@@ -41,17 +62,19 @@ export function ClientVisitConfirmation({ visit, onUpdated }) {
 
     const outcome = getOutcome(visit);
     if (outcome) {
+        const rejectedStep =
+            visit.p1_answer === false ? "P1" : visit.p2_answer === false ? "P2" : null;
         return (
             <div className="visit-actions" role="status">
                 <p>{outcome}</p>
-                {visit.p2_answer === false && visit.complaint_description && (
+                {rejectedStep && visit.complaint_description && (
                     <p className="visit-complaint__saved">{visit.complaint_description}</p>
                 )}
-                {visit.p2_answer === false && visit.complaint_photo && (
+                {rejectedStep && visit.complaint_photo && (
                     <div className="visit-complaint__preview">
                         <img
                             src={mediaPath(visit.complaint_photo)}
-                            alt="Zdjęcie dołączone do reklamacji"
+                            alt={REJECTION_COPY[rejectedStep].photoAlt}
                         />
                         <a
                             href={mediaPath(visit.complaint_photo)}
@@ -67,6 +90,7 @@ export function ClientVisitConfirmation({ visit, onUpdated }) {
     }
 
     const step = visit.p1_answer === true ? "P2" : "P1";
+    const copy = REJECTION_COPY[step];
 
     async function submitAnswer(value, complaintDetails) {
         setSaving(true);
@@ -93,21 +117,17 @@ export function ClientVisitConfirmation({ visit, onUpdated }) {
     }
 
     function handleNoClick() {
-        if (step === "P2") {
-            setError("");
-            setDescriptionError("");
-            setPhotoError("");
-            setComplaintOpen(true);
-            return;
-        }
-        submitAnswer(false);
+        setError("");
+        setDescriptionError("");
+        setPhotoError("");
+        setFormOpen(true);
     }
 
-    function handleComplaintSubmit(event) {
+    function handleRejectionSubmit(event) {
         event.preventDefault();
         const trimmedDescription = description.trim();
         if (!trimmedDescription) {
-            setDescriptionError("Opisz powód reklamacji.");
+            setDescriptionError(copy.emptyError);
             return;
         }
         submitAnswer(false, {
@@ -116,11 +136,11 @@ export function ClientVisitConfirmation({ visit, onUpdated }) {
         });
     }
 
-    if (step === "P2" && complaintOpen) {
+    if (formOpen) {
         return (
             <form
                 className="visit-actions visit-complaint"
-                onSubmit={handleComplaintSubmit}
+                onSubmit={handleRejectionSubmit}
                 noValidate
             >
                 {error && (
@@ -128,14 +148,14 @@ export function ClientVisitConfirmation({ visit, onUpdated }) {
                         {error}
                     </div>
                 )}
-                <p className="visit-actions__question">Zgłoszenie reklamacji</p>
-                <p>Opisz problem, żeby ułatwić konsultantowi ocenę. Możesz też dodać zdjęcie.</p>
+                <p className="visit-actions__question">{copy.title}</p>
+                <p>{copy.intro}</p>
 
                 <FormField
                     as="textarea"
                     id="visit-complaint-description"
-                    label="Opis reklamacji"
-                    hint="Opisz krótko, co wymaga poprawy."
+                    label={copy.label}
+                    hint={copy.hint}
                     error={descriptionError}
                     value={description}
                     disabled={saving}
@@ -183,14 +203,14 @@ export function ClientVisitConfirmation({ visit, onUpdated }) {
 
                 <div className="form-actions">
                     <button type="submit" className="btn btn--primary" disabled={saving}>
-                        {saving ? "Wysyłanie..." : "Zgłoś reklamację"}
+                        {saving ? "Wysyłanie..." : copy.submitLabel}
                     </button>
                     <button
                         type="button"
                         className="btn btn--secondary"
                         disabled={saving}
                         onClick={() => {
-                            setComplaintOpen(false);
+                            setFormOpen(false);
                             setError("");
                             setDescriptionError("");
                             setPhotoError("");
