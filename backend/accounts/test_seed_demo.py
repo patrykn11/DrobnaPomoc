@@ -1,0 +1,28 @@
+from io import StringIO
+
+from django.core.management import call_command
+from django.test import TestCase
+
+from accounts.models import Role, User
+from contractor_verification.models import VerificationQuestion
+from orders.models import Order
+
+
+class SeedDemoCommandTests(TestCase):
+    def test_creates_demo_data_and_can_run_twice(self):
+        call_command("seed_demo", stdout=StringIO())
+        call_command("seed_demo", stdout=StringIO())
+
+        self.assertEqual(User.objects.count(), 4)
+        self.assertTrue(User.objects.get(username="jan").has_role(Role.Code.CONTRACTOR))
+        self.assertFalse(
+            User.objects.get(username="piotr").has_role(Role.Code.CONTRACTOR)
+        )
+        self.assertTrue(
+            User.objects.get(username="konsultant").has_role(Role.Code.CONSULTANT)
+        )
+        self.assertEqual(VerificationQuestion.objects.count(), 3)
+        self.assertEqual(
+            Order.objects.filter(status=Order.Status.AWAITING_OFFERS).count(), 3
+        )
+        self.assertTrue(User.objects.get(username="anna").check_password("Demo1234!"))
