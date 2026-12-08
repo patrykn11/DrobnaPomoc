@@ -488,3 +488,117 @@ class AddressVisibilityApiTests(OffersApiTestCase):
 
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
         self.assert_no_address(response)
+
+
+class VisitLifecycleApiTests(OffersApiTestCase):
+    def setUp(self):
+        super().setUp()
+        offer = self.make_offer()
+        self.visit = services.accept_offer(
+            offer_id=offer.id,
+            user=self.client_user,
+            payment_method=Order.PaymentMethod.CASH,
+        )
+
+    def post(self, user, name):
+        self.client.force_authenticate(user)
+        return self.client.post(reverse(name, args=[self.visit.id]))
+
+    def test_contractor_starts_and_finishes_visit(self):
+        response = self.post(self.contractor, "visit-start")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["status"], Visit.Status.IN_PROGRESS)
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, Order.Status.IN_PROGRESS)
+
+        response = self.post(self.contractor, "visit-finish")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.visit.refresh_from_db()
+        self.order.refresh_from_db()
+        self.assertEqual(self.visit.status, Visit.Status.COMPLETED)
+        self.assertGreaterEqual(self.visit.finished_at, self.visit.started_at)
+        self.assertEqual(self.order.status, Order.Status.AWAITING_ACCEPTANCE)
+        # Ponowny start zakończonej wizyty jest niemożliwy
+        self.assertEqual(
+            self.post(self.contractor, "visit-start").status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+    def test_only_chosen_contractor_can_start_visit(self):
+        self.assertEqual(
+            self.post(self.client_user, "visit-start").status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+        self.assertEqual(
+            self.post(self.stranger, "visit-start").status_code,
+            status.HTTP_404_NOT_FOUND,
+        )
+        self.assertEqual(
+            self.post(self.contractor, "visit-finish").status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+        self.visit.refresh_from_db()
+        self.assertEqual(self.visit.status, Visit.Status.SCHEDULED)
+
+
+class ConfirmVisitApiTests(OffersApiTestCase):
+    def setUp(self):
+        super().setUp()
+        offer = self.make_offer()
+        self.visit = services.accept_offer(
+            offer_id=offer.id,
+            user=self.client_user,
+            payment_method=Order.PaymentMethod.CASH,
+        )
+        services.start_visit(visit_id=self.visit.id, user=self.contractor)
+        services.finish_visit(visit_id=self.visit.id, user=self.contractor)
+
+    def confirm(self, step, answer, user=None):
+        self.client.force_authenticate(user or self.client_user)
+        return self.client.post(
+            reverse("visit-confirm", args=[self.visit.id]),
+            {"step": step, "answer": answer},
+            format="json",
+        )
+
+    def test_p1_and_p2_yes_complete_order(self):
+        # P2 przed P1 jest niemożliwe
+        self.assertEqual(
+            self.confirm("P2", True).status_code, status.HTTP_400_BAD_REQUEST
+        )
+
+        response = self.confirm("P1", True)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertTrue(response.data["p1_answer"])
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, Order.Status.AWAITING_ACCEPTANCE)
+
+        self.assertEqual(self.confirm("P2", True).status_code, status.HTTP_200_OK)
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, Order.Status.COMPLETED)
+
+    def test_p1_no_goes_to_clarification_and_only_client_can_answer(self):
+        self.assertEqual(
+            self.confirm("P1", True, user=self.contractor).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        self.assertEqual(self.confirm("P1", False).status_code, status.HTTP_200_OK)
+
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, Order.Status.UNDER_CLARIFICATION)
+        self.assertEqual(
+            self.confirm("P2", True).status_code, status.HTTP_400_BAD_REQUEST
+        )
+
+    def test_p2_no_opens_complaint(self):
+        self.confirm("P1", True)
+
+        self.assertEqual(self.confirm("P2", False).status_code, status.HTTP_200_OK)
+
+        self.order.refresh_from_db()
+        self.visit.refresh_from_db()
+        self.assertEqual(self.order.status, Order.Status.COMPLAINT)
+        self.assertIs(self.visit.p2_answer, False)

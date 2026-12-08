@@ -92,6 +92,12 @@ class AcceptOfferSerializer(serializers.Serializer):
     payment_method = serializers.ChoiceField(choices=Order.PaymentMethod.choices)
 
 
+class ConfirmVisitSerializer(serializers.Serializer):
+    step = serializers.ChoiceField(choices=["P1", "P2"])
+    # required=True: brak odpowiedzi nie może zostać potraktowany jak "tak" ani "nie"
+    answer = serializers.BooleanField(required=True)
+
+
 class VisitSerializer(serializers.ModelSerializer):
     """Szczegóły wizyty z kodem i pełnym adresem.
 
@@ -140,6 +146,10 @@ class VisitSerializer(serializers.ModelSerializer):
             "status",
             "started_at",
             "finished_at",
+            "p1_answer",
+            "p1_answered_at",
+            "p2_answer",
+            "p2_answered_at",
             "street",
             "building_number",
             "apartment_number",

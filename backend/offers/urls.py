@@ -2,9 +2,12 @@ from django.urls import path
 
 from .views import (
     AcceptOfferView,
+    ConfirmVisitView,
+    FinishVisitView,
     MyOffersView,
     OpenOrdersView,
     OrderOffersView,
+    StartVisitView,
     VisitDetailView,
     WithdrawOfferView,
 )
@@ -20,4 +23,7 @@ urlpatterns = [
         "orders/<int:order_id>/offers/", OrderOffersView.as_view(), name="order-offers"
     ),
     path("visits/<int:pk>/", VisitDetailView.as_view(), name="visit-detail"),
+    path("visits/<int:pk>/start/", StartVisitView.as_view(), name="visit-start"),
+    path("visits/<int:pk>/finish/", FinishVisitView.as_view(), name="visit-finish"),
+    path("visits/<int:pk>/confirm/", ConfirmVisitView.as_view(), name="visit-confirm"),
 ]
