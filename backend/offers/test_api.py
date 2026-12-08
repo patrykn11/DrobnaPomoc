@@ -538,6 +538,9 @@ class VisitLifecycleApiTests(OffersApiTestCase):
         response = self.post(self.contractor, "visit-finish")
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            response.data["order_status"], Order.Status.AWAITING_ACCEPTANCE
+        )
         self.visit.refresh_from_db()
         self.order.refresh_from_db()
         self.assertEqual(self.visit.status, Visit.Status.COMPLETED)
@@ -667,3 +670,104 @@ class ConfirmVisitApiTests(OffersApiTestCase):
                 self.assertEqual(self.order.status, Order.Status.COMPLAINT)
                 self.assertEqual(self.visit.complaint_description, "Kran nadal kapie.")
                 self.assertTrue(bool(self.visit.complaint_photo))
+
+
+class ReviewVisitApiTests(OffersApiTestCase):
+    def setUp(self):
+        super().setUp()
+        offer = self.make_offer()
+        self.visit = services.accept_offer(
+            offer_id=offer.id,
+            user=self.client_user,
+            payment_method=Order.PaymentMethod.CASH,
+        )
+        services.start_visit(visit_id=self.visit.id, user=self.contractor)
+        services.finish_visit(visit_id=self.visit.id, user=self.contractor)
+
+    def review(self, payload, user=None):
+        self.client.force_authenticate(user or self.client_user)
+        return self.client.post(
+            reverse("visit-review", args=[self.visit.id]),
+            payload,
+            format="json",
+        )
+
+    def test_client_can_review_completed_visit_once_and_order_detail_exposes_review(
+        self,
+    ):
+        services.confirm_visit(
+            visit_id=self.visit.id, user=self.client_user, step="P1", answer=True
+        )
+        services.confirm_visit(
+            visit_id=self.visit.id, user=self.client_user, step="P2", answer=True
+        )
+
+        response = self.review({"rating": 5, "comment": "  Szybko i dokładnie.  "})
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(response.data["review"]["rating"], 5)
+        self.assertEqual(response.data["review"]["comment"], "Szybko i dokładnie.")
+
+        # Druga ocena tej samej wizyty jest odrzucana
+        duplicate = self.review({"rating": 4})
+        self.assertEqual(duplicate.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # Szczegóły zlecenia również zwracają wystawioną ocenę
+        order_response = self.client.get(reverse("order-detail", args=[self.order.id]))
+        self.assertEqual(order_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(order_response.data["review"]["rating"], 5)
+        self.assertEqual(
+            order_response.data["review"]["comment"], "Szybko i dokładnie."
+        )
+
+    def test_cannot_review_before_p2_yes(self):
+        self.assertEqual(
+            self.review({"rating": 5}).status_code, status.HTTP_400_BAD_REQUEST
+        )
+
+        services.confirm_visit(
+            visit_id=self.visit.id, user=self.client_user, step="P1", answer=True
+        )
+        self.assertEqual(
+            self.review({"rating": 5}).status_code, status.HTTP_400_BAD_REQUEST
+        )
+
+        services.confirm_visit(
+            visit_id=self.visit.id,
+            user=self.client_user,
+            step="P2",
+            answer=False,
+            complaint_description="Wymaga poprawy.",
+        )
+        self.assertEqual(
+            self.review({"rating": 1}).status_code, status.HTTP_400_BAD_REQUEST
+        )
+
+    def test_only_client_can_review_and_stranger_gets_404(self):
+        services.confirm_visit(
+            visit_id=self.visit.id, user=self.client_user, step="P1", answer=True
+        )
+        services.confirm_visit(
+            visit_id=self.visit.id, user=self.client_user, step="P2", answer=True
+        )
+
+        self.assertEqual(
+            self.review({"rating": 5}, user=self.contractor).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+        self.assertEqual(
+            self.review({"rating": 5}, user=self.stranger).status_code,
+            status.HTTP_404_NOT_FOUND,
+        )
+
+    def test_rejects_out_of_range_rating(self):
+        services.confirm_visit(
+            visit_id=self.visit.id, user=self.client_user, step="P1", answer=True
+        )
+        services.confirm_visit(
+            visit_id=self.visit.id, user=self.client_user, step="P2", answer=True
+        )
+
+        for bad_rating in (0, 6):
+            response = self.review({"rating": bad_rating})
+            self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+            self.assertIn("rating", response.data)

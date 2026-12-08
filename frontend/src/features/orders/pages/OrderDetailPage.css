@@ -51,6 +51,35 @@
     color: var(--color-primary-dark);
 }
 
+.visit-banner--attention,
+.visit-banner--warning {
+    background: #fff8e1;
+    border-color: #b26a00;
+}
+
+.visit-banner--attention p,
+.visit-banner--warning p {
+    color: #6b3e00;
+}
+
+.visit-banner--completed {
+    background: var(--color-surface);
+    border-color: var(--color-border);
+}
+
+.visit-banner--completed p {
+    color: var(--color-text);
+}
+
+.visit-banner--danger {
+    background: #fdecef;
+    border-color: #b00020;
+}
+
+.visit-banner--danger p {
+    color: #8c001a;
+}
+
 .order-detail__card {
     display: grid;
     gap: 20px;

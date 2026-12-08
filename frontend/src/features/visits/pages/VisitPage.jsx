@@ -7,6 +7,7 @@ import { useAuth } from "../../auth/useAuth";
 import OffersApi from "../../offers/api/offersApi";
 import { ClientVisitConfirmation } from "../components/ClientVisitConfirmation";
 import { ContractorVisitActions } from "../components/ContractorVisitActions";
+import { VisitReviewCard } from "../components/VisitReviewCard";
 import "./VisitPage.css";
 
 const VISIT_STATUS_LABELS = {
@@ -29,6 +30,29 @@ const VISIT_STATE_MESSAGES = {
     CANCELLED: "Ta wizyta została anulowana. Kod jest już nieaktualny.",
     COMPLETED: "Ta wizyta została zakończona. Kod nie jest już potrzebny."
 };
+
+// Wykonawca po zakończonej wizycie widzi, co dalej dzieje się ze zleceniem (P1/P2, SC-04)
+const CONTRACTOR_OUTCOME_MESSAGES = {
+    AWAITING_ACCEPTANCE: { text: "Czekamy, aż zleceniodawca potwierdzi wykonanie pracy." },
+    UNDER_CLARIFICATION: {
+        text: "Zleceniodawca zgłosił, że praca nie została wykonana. Sprawę wyjaśni konsultant.",
+        warning: true
+    },
+    COMPLAINT: {
+        text: "Zleceniodawca złożył reklamację jakości pracy. Sprawę wyjaśni konsultant.",
+        warning: true
+    },
+    COMPLETED: { text: "Zleceniodawca potwierdził wykonanie. Zlecenie jest zakończone." }
+};
+
+function getStateMessage(visit, isContractor) {
+    const outcome = CONTRACTOR_OUTCOME_MESSAGES[visit.order_status];
+    if (isContractor && visit.status === "COMPLETED" && outcome) {
+        return outcome;
+    }
+    const text = VISIT_STATE_MESSAGES[visit.status];
+    return text ? { text } : null;
+}
 
 function getBackLink(visit, isContractor) {
     if (isContractor) {
@@ -82,11 +106,14 @@ export function VisitPage() {
     }
 
     function renderCode() {
-        const stateMessage = VISIT_STATE_MESSAGES[visit.status];
+        const stateMessage = getStateMessage(visit, isContractor);
         if (stateMessage) {
+            const className = stateMessage.warning
+                ? "visit-closed visit-closed--warning"
+                : "visit-closed";
             return (
-                <div className="visit-closed" role="status">
-                    {stateMessage}
+                <div className={className} role="status">
+                    {stateMessage.text}
                 </div>
             );
         }
@@ -168,6 +195,16 @@ export function VisitPage() {
                     <ContractorVisitActions visit={visit} onUpdated={handleUpdated} />
                 ) : (
                     <ClientVisitConfirmation visit={visit} onUpdated={handleUpdated} />
+                )}
+
+                {visit.status === "COMPLETED" && visit.p2_answer === true && (
+                    <VisitReviewCard
+                        visitId={visit.id}
+                        review={visit.review}
+                        contractorName={visit.contractor_name}
+                        readOnly={Boolean(isContractor)}
+                        onReviewed={handleUpdated}
+                    />
                 )}
 
                 <dl className="visit-details">

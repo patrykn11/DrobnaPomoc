@@ -179,6 +179,42 @@ class CreateOrderApiTests(OrdersApiTestCase):
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn("requested_date", response.data)
 
+    def test_creates_flexible_order_without_date_and_with_time_of_day(self):
+        self.client.force_authenticate(self.client_user)
+        payload = self.order_payload(
+            requested_date=None,
+            is_flexible_date=True,
+            preferred_time_of_day=Order.TimeOfDay.MORNING,
+        )
+        response = self.client.post(self.url, payload, format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertIsNone(response.data["requested_date"])
+        self.assertTrue(response.data["is_flexible_date"])
+        self.assertEqual(
+            response.data["preferred_time_of_day"], Order.TimeOfDay.MORNING
+        )
+
+    def test_rejects_missing_date_when_not_flexible(self):
+        self.client.force_authenticate(self.client_user)
+        payload = self.order_payload(requested_date=None, is_flexible_date=False)
+        response = self.client.post(self.url, payload, format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("requested_date", response.data)
+        self.assertFalse(Order.objects.exists())
+
+    def test_rejects_invalid_time_of_day(self):
+        self.client.force_authenticate(self.client_user)
+        response = self.client.post(
+            self.url,
+            self.order_payload(preferred_time_of_day="MIDNIGHT"),
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("preferred_time_of_day", response.data)
+
     def test_rejects_inactive_category(self):
         inactive = ServiceCategory.objects.create(name="Stara usługa", is_active=False)
         self.client.force_authenticate(self.client_user)

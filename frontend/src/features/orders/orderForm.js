@@ -9,6 +9,8 @@ export const EMPTY_ORDER = {
     description: "",
     photo: null,
     requested_date: "",
+    is_flexible_date: false,
+    preferred_time_of_day: "",
     street: "",
     building_number: "",
     apartment_number: "",
@@ -25,6 +27,8 @@ export const ORDER_FIELDS = [
     "description",
     "photo",
     "requested_date",
+    "is_flexible_date",
+    "preferred_time_of_day",
     "street",
     "building_number",
     "apartment_number",
@@ -64,12 +68,15 @@ export function validateOrder(values) {
     const errors = {};
 
     for (const [field, message] of Object.entries(required)) {
+        if (field === "requested_date" && values.is_flexible_date) {
+            continue;
+        }
         if (isBlank(values[field])) {
             errors[field] = message;
         }
     }
 
-    if (!errors.requested_date && values.requested_date < todayIso()) {
+    if (!errors.requested_date && values.requested_date && values.requested_date < todayIso()) {
         errors.requested_date = "Termin nie może być w przeszłości.";
     }
     if (!errors.postal_code && !/^\d{2}-\d{3}$/.test(values.postal_code)) {
@@ -90,7 +97,9 @@ export function buildOrderPayload(values) {
     const payload = {
         category: Number(values.category),
         description: values.description.trim(),
-        requested_date: values.requested_date,
+        requested_date: values.requested_date || null,
+        is_flexible_date: Boolean(values.is_flexible_date),
+        preferred_time_of_day: values.preferred_time_of_day || "",
         street: values.street.trim(),
         building_number: values.building_number.trim(),
         apartment_number: values.apartment_number.trim(),
@@ -109,7 +118,11 @@ export function buildOrderPayload(values) {
     }
 
     const formData = new FormData();
-    Object.entries(payload).forEach(([field, value]) => formData.append(field, value));
+    Object.entries(payload).forEach(([field, value]) => {
+        if (value !== null) {
+            formData.append(field, value);
+        }
+    });
     formData.append("photo", values.photo);
     return formData;
 }

@@ -1,5 +1,5 @@
 import { Navigate, Outlet, useLocation } from "react-router";
-import { isContractor } from "../features/auth/roles";
+import { isConsultant, isContractor } from "../features/auth/roles";
 import { useAuth } from "../features/auth/useAuth";
 
 function Loader() {
@@ -49,6 +49,17 @@ export function ContractorRoute() {
 
     if (!isContractor(user)) {
         return <Navigate to="/verification" replace />;
+    }
+
+    return <Outlet />;
+}
+
+// Używać wewnątrz ProtectedRoute - dostęp tylko dla konsultantów.
+export function ConsultantRoute() {
+    const { user } = useAuth();
+
+    if (!isConsultant(user)) {
+        return <Navigate to="/" replace />;
     }
 
     return <Outlet />;
