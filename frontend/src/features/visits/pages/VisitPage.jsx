@@ -7,6 +7,7 @@ import { useAuth } from "../../auth/useAuth";
 import OffersApi from "../../offers/api/offersApi";
 import { ClientVisitConfirmation } from "../components/ClientVisitConfirmation";
 import { ContractorVisitActions } from "../components/ContractorVisitActions";
+import { VisitReviewCard } from "../components/VisitReviewCard";
 import "./VisitPage.css";
 
 const VISIT_STATUS_LABELS = {
@@ -168,6 +169,16 @@ export function VisitPage() {
                     <ContractorVisitActions visit={visit} onUpdated={handleUpdated} />
                 ) : (
                     <ClientVisitConfirmation visit={visit} onUpdated={handleUpdated} />
+                )}
+
+                {visit.status === "COMPLETED" && visit.p2_answer === true && (
+                    <VisitReviewCard
+                        visitId={visit.id}
+                        review={visit.review}
+                        contractorName={visit.contractor_name}
+                        readOnly={Boolean(isContractor)}
+                        onReviewed={handleUpdated}
+                    />
                 )}
 
                 <dl className="visit-details">

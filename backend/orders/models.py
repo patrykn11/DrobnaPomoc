@@ -77,6 +77,11 @@ class Order(models.Model):
         ONLINE = "ONLINE", "Płatność online"
         CASH = "CASH", "Gotówka"
 
+    class TimeOfDay(models.TextChoices):
+        MORNING = "MORNING", "Rano"
+        AFTERNOON = "AFTERNOON", "Popołudnie"
+        EVENING = "EVENING", "Wieczór"
+
     # TODO: przy usuwaniu konta (WU-03/RODO) anonimizować użytkownika zamiast fizycznego DELETE
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -91,7 +96,23 @@ class Order(models.Model):
         verbose_name="Kategoria",
     )
     description = models.TextField(verbose_name="Opis")
-    requested_date = models.DateField(verbose_name="Preferowany termin")
+    requested_date = models.DateField(
+        null=True,
+        blank=True,
+        default=None,
+        verbose_name="Preferowany termin",
+    )
+    is_flexible_date = models.BooleanField(
+        default=False,
+        verbose_name="Termin elastyczny",
+    )
+    preferred_time_of_day = models.CharField(
+        max_length=15,
+        choices=TimeOfDay.choices,
+        blank=True,
+        default="",
+        verbose_name="Preferowana pora dnia",
+    )
     # Przed akceptacją oferty wykonawca widzi jedynie pole city (ukrywanie w serializerach)
     street = models.CharField(max_length=150, verbose_name="Ulica")
     building_number = models.CharField(max_length=10, verbose_name="Numer budynku")
@@ -179,6 +200,11 @@ class Order(models.Model):
                 condition=(models.Q(recipient_name="") & models.Q(recipient_phone=""))
                 | models.Q(recipient_consent=True),
                 name="order_recipient_consent_required",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(requested_date__isnull=False)
+                | models.Q(is_flexible_date=True),
+                name="order_date_required_unless_flexible",
             ),
         ]
         indexes = [

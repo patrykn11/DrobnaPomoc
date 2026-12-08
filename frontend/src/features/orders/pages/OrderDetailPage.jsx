@@ -6,8 +6,58 @@ import { useAuth } from "../../auth/useAuth";
 import OrdersApi from "../api/ordersApi";
 import { OfferCard } from "../components/OfferCard";
 import { OrderStatusBadge } from "../components/OrderStatusBadge";
-import { canCancelOrder, formatDate, PAYMENT_METHOD_LABELS } from "../constants/orderStatus";
+import {
+    canCancelOrder,
+    formatOrderSchedule,
+    PAYMENT_METHOD_LABELS
+} from "../constants/orderStatus";
+import { VisitReviewCard } from "../../visits/components/VisitReviewCard";
 import "./OrderDetailPage.css";
+
+function getVisitBanner(order) {
+    switch (order.status) {
+        case "IN_PROGRESS":
+            return {
+                variant: "active",
+                text: order.contractor_name
+                    ? `Wykonawca (${order.contractor_name}) jest na miejscu — wizyta trwa.`
+                    : "Wizyta trwa — wykonawca jest na miejscu.",
+                cta: "Zobacz wizytę"
+            };
+        case "AWAITING_ACCEPTANCE":
+            return {
+                variant: "attention",
+                text: "Wykonawca zakończył pracę. Potwierdź wykonanie pracy, aby zamknąć zlecenie.",
+                cta: "Potwierdź wykonanie pracy"
+            };
+        case "COMPLETED":
+            return {
+                variant: "completed",
+                text: "Zlecenie zostało zakończone.",
+                cta: "Zobacz wizytę"
+            };
+        case "UNDER_CLARIFICATION":
+            return {
+                variant: "warning",
+                text: "Zlecenie zostało przekazane konsultantowi do wyjaśnienia. Skontaktuje się z Tobą.",
+                cta: "Zobacz wizytę"
+            };
+        case "COMPLAINT":
+            return {
+                variant: "danger",
+                text: "Zgłoszono reklamację. Konsultant ją rozpatrzy i skontaktuje się z Tobą.",
+                cta: "Zobacz wizytę"
+            };
+        default:
+            return {
+                variant: "default",
+                text: order.contractor_name
+                    ? `Wybrano wykonawcę: ${order.contractor_name}. Wizyta została zaplanowana.`
+                    : "Oferta została zaakceptowana i wizyta została zaplanowana.",
+                cta: "Przejdź do wizyty"
+            };
+    }
+}
 
 function formatAddress(order) {
     const building = order.apartment_number?.trim()
@@ -256,12 +306,13 @@ function OrderDetail({ id }) {
 
     const acceptedOffer = offers?.find((offer) => offer.status === "ACCEPTED");
     const visitId = acceptedVisitId ?? acceptedOffer?.visit_id ?? null;
+    const visitBanner = visitId ? getVisitBanner(order) : null;
     const showCancelAction = isAuthor && canCancelOrder(order.status);
     const canAcceptOffers = isAuthor && order.status === "AWAITING_OFFERS";
 
     const detailRows = [
         ["Opis", order.description],
-        ["Termin", formatDate(order.requested_date)],
+        ["Termin", formatOrderSchedule(order)],
         ["Adres", formatAddress(order)],
         order.recipient_name && ["Dla bliskiej osoby", order.recipient_name],
         order.recipient_phone && ["Telefon odbiorcy", order.recipient_phone],
@@ -283,23 +334,34 @@ function OrderDetail({ id }) {
                 <OrderStatusBadge status={order.status} />
             </header>
 
-            {visitId && (
+            {visitBanner && (
                 <div
-                    className="visit-banner"
+                    className={`visit-banner visit-banner--${visitBanner.variant}`}
                     role="status"
-                    aria-label="Zaplanowana wizyta"
+                    aria-label="Status wizyty"
                     tabIndex={-1}
                     ref={visitBannerRef}
                 >
-                    <p>
-                        {order.contractor_name
-                            ? `Wybrano wykonawcę: ${order.contractor_name}. Wizyta została zaplanowana.`
-                            : "Oferta została zaakceptowana i wizyta została zaplanowana."}
-                    </p>
-                    <Link to={`/visits/${visitId}`} className="btn btn--primary">
-                        Przejdź do wizyty
+                    <p>{visitBanner.text}</p>
+                    <Link
+                        to={`/visits/${visitId}`}
+                        className={`btn ${visitBanner.variant === "completed" ? "btn--secondary" : "btn--primary"}`}
+                    >
+                        {visitBanner.cta}
                     </Link>
                 </div>
+            )}
+
+            {order.status === "COMPLETED" && (isAuthor ? visitId || order.review : order.review) && (
+                <VisitReviewCard
+                    visitId={visitId}
+                    review={order.review}
+                    contractorName={order.contractor_name}
+                    readOnly={!isAuthor}
+                    onReviewed={(updatedVisit) =>
+                        setOrder((current) => ({ ...current, review: updatedVisit.review }))
+                    }
+                />
             )}
 
             {actionError && (

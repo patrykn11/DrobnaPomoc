@@ -1,4 +1,5 @@
-import { formatDate, formatPriceRange } from "../../../shared/utils/format";
+import { formatPriceRange } from "../../../shared/utils/format";
+import { formatOrderSchedule } from "../constants/orderStatus";
 
 export function OrderSummary({ values, category, submitting, onBack, onConfirm }) {
     const building = values.apartment_number.trim()
@@ -12,7 +13,7 @@ export function OrderSummary({ values, category, submitting, onBack, onConfirm }
         ["Szacunkowy koszt", formatPriceRange(category.min_price, category.max_price)],
         ["Opis", values.description],
         values.photo && ["Zdjęcie", values.photo.name],
-        ["Termin", formatDate(values.requested_date)],
+        ["Termin", formatOrderSchedule(values)],
         ["Adres", `${values.street} ${building}, ${values.postal_code} ${values.city}`]
     ].filter(Boolean);
 

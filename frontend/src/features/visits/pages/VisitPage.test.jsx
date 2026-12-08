@@ -115,6 +115,41 @@ describe("VisitPage", () => {
         ]);
     });
 
+    it("pozwala zleceniodawcy ocenić wykonawcę po P2 = tak i wyświetla ocenę", async () => {
+        const confirmed = {
+            ...VISIT,
+            contractor: 9,
+            status: "COMPLETED",
+            p1_answer: true,
+            p2_answer: true,
+            review: null
+        };
+        api.get.mockResolvedValueOnce({ data: confirmed });
+        api.post.mockResolvedValueOnce({
+            data: {
+                ...confirmed,
+                review: { id: 3, rating: 4, comment: "Punktualny.", created_at: "2099-12-09" }
+            }
+        });
+        renderPage();
+
+        expect(
+            await screen.findByRole("heading", { name: "Oceń wykonawcę: Jan Kowalski" })
+        ).toBeInTheDocument();
+        fireEvent.click(screen.getByLabelText("4 – Dobrze"));
+        fireEvent.change(screen.getByLabelText(/^Komentarz/), {
+            target: { value: "Punktualny." }
+        });
+        fireEvent.click(screen.getByRole("button", { name: "Wyślij ocenę" }));
+
+        expect(await screen.findByText("4/5")).toBeInTheDocument();
+        expect(screen.getByText("Punktualny.")).toBeInTheDocument();
+        expect(api.post).toHaveBeenCalledWith("/visits/7/review/", {
+            rating: 4,
+            comment: "Punktualny."
+        });
+    });
+
     it("pokazuje błąd z serwera i nie zmienia stanu, gdy start wizyty się nie uda", async () => {
         api.get.mockResolvedValueOnce({ data: VISIT });
         api.post.mockRejectedValueOnce({

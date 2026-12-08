@@ -2,7 +2,7 @@ import secrets
 from decimal import Decimal
 
 from django.conf import settings
-from django.core.validators import MinValueValidator, RegexValidator
+from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
 from django.db import models
 
 
@@ -180,3 +180,36 @@ class Visit(models.Model):
 
     def __str__(self) -> str:
         return f"Wizyta #{self.pk} do oferty #{self.offer_id} ({self.get_status_display()})"
+
+
+class Review(models.Model):
+    visit = models.OneToOneField(
+        Visit,
+        on_delete=models.CASCADE,
+        related_name="review",
+        verbose_name="Wizyta",
+    )
+    rating = models.PositiveSmallIntegerField(
+        validators=[MinValueValidator(1), MaxValueValidator(5)],
+        verbose_name="Ocena (1–5)",
+    )
+    comment = models.TextField(
+        blank=True,
+        default="",
+        verbose_name="Komentarz",
+    )
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="Utworzono")
+
+    class Meta:
+        verbose_name = "Ocena"
+        verbose_name_plural = "Oceny"
+        ordering = ["-created_at"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(rating__gte=1, rating__lte=5),
+                name="check_review_rating_1_to_5",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"Ocena {self.rating}/5 do wizyty #{self.visit_id}"

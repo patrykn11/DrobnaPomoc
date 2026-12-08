@@ -67,7 +67,11 @@ export function NewOrderPage() {
 
     function handleChange(field, value) {
         setValues((current) => ({ ...current, [field]: value }));
-        setErrors((current) => ({ ...current, [field]: undefined }));
+        setErrors((current) => ({
+            ...current,
+            [field]: undefined,
+            ...(field === "is_flexible_date" && value ? { requested_date: undefined } : {})
+        }));
     }
 
     function handleFormSubmit(event) {
