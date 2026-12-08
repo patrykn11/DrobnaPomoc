@@ -49,8 +49,14 @@ function displayName(user) {
 
 export function AppLayout({ children }) {
     const { user, logout } = useAuth();
-    const { pathname } = useLocation();
+    const location = useLocation();
+    const { pathname } = location;
     const [sidebarOpen, setSidebarOpen] = useState(false);
+
+    const isPhoneOrderDetail =
+        isConsultant(user) &&
+        /^\/orders\/\d+\/?$/.test(pathname) &&
+        location.state?.from === "/consultant/phone-orders";
 
     const navigationItems = [
         ...menuItems,
@@ -124,7 +130,9 @@ export function AppLayout({ children }) {
 
                     <nav aria-label="Menu główne">
                         {navigationItems.map((item) => {
-                            const active = isMenuItemActive(pathname, item.to);
+                            const active = isPhoneOrderDetail
+                                ? item.to === "/consultant/phone-orders"
+                                : isMenuItemActive(pathname, item.to);
                             return (
                                 <Link
                                     key={item.to}
