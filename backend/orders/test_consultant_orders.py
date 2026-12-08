@@ -2,6 +2,7 @@ from django.urls import reverse
 
 from accounts.models import Role
 from offers.models import Offer, Visit
+
 from .models import Order
 from .test_api import OrdersApiTestCase
 

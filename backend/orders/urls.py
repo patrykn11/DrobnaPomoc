@@ -2,8 +2,8 @@ from django.urls import path
 
 from .views import (
     CancelOrderView,
-    ConsultantOrderListView,
     ConsultantOrderDetailView,
+    ConsultantOrderListView,
     OrderDetailView,
     OrderListCreateView,
     PhoneOrderListCreateView,
