@@ -20,8 +20,8 @@ function getVisitBanner(order) {
             return {
                 variant: "active",
                 text: order.contractor_name
-                    ? `Wykonawca (${order.contractor_name}) jest u Ciebie — wizyta trwa.`
-                    : "Wykonawca jest u Ciebie — wizyta trwa.",
+                    ? `Wykonawca (${order.contractor_name}) jest na miejscu — wizyta trwa.`
+                    : "Wizyta trwa — wykonawca jest na miejscu.",
                 cta: "Zobacz wizytę"
             };
         case "AWAITING_ACCEPTANCE":

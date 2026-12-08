@@ -220,7 +220,7 @@ describe("OrderDetailPage", () => {
     });
 
     it.each([
-        ["IN_PROGRESS", /jest u Ciebie — wizyta trwa/i, "Zobacz wizytę"],
+        ["IN_PROGRESS", /jest na miejscu — wizyta trwa/i, "Zobacz wizytę"],
         ["AWAITING_ACCEPTANCE", /Potwierdź wykonanie pracy/i, "Potwierdź wykonanie pracy"],
         ["UNDER_CLARIFICATION", /do wyjaśnienia/i, "Zobacz wizytę"],
         ["COMPLAINT", /Zgłoszono reklamację/i, "Zobacz wizytę"]

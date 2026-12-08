@@ -124,11 +124,28 @@ class OrderDetailSerializer(serializers.ModelSerializer):
         return order.contractor.get_full_name().strip() or order.contractor.username
 
     def get_review(self, order):
-        review = (
-            Review.objects.filter(visit__offer__order=order)
-            .exclude(visit__status=Visit.Status.CANCELLED)
-            .first()
-        )
+        if order.status != Order.Status.COMPLETED:
+            return None
+
+        review = None
+        if hasattr(order, "accepted_offers"):
+            for offer in order.accepted_offers:
+                for visit in offer.active_visits:
+                    try:
+                        review = visit.review
+                    except Review.DoesNotExist:
+                        review = None
+                    if review is not None:
+                        break
+                if review is not None:
+                    break
+        else:
+            review = (
+                Review.objects.filter(visit__offer__order=order)
+                .exclude(visit__status=Visit.Status.CANCELLED)
+                .first()
+            )
+
         if review is None:
             return None
         return {
