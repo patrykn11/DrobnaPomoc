@@ -93,6 +93,27 @@ describe("VisitPage", () => {
         expect(screen.queryByRole("button", { name: "Zakończ pracę" })).toBeNull();
     });
 
+    it("pyta zleceniodawcę o P1, potem o P2 i pokazuje zgłoszoną reklamację", async () => {
+        const finished = { ...VISIT, contractor: 9, status: "COMPLETED", p1_answer: null };
+        api.get.mockResolvedValueOnce({ data: finished });
+        api.post
+            .mockResolvedValueOnce({ data: { ...finished, p1_answer: true } })
+            .mockResolvedValueOnce({ data: { ...finished, p1_answer: true, p2_answer: false } });
+        renderPage();
+
+        expect(await screen.findByText("Czy praca została wykonana?")).toBeInTheDocument();
+        fireEvent.click(screen.getByRole("button", { name: "Tak" }));
+
+        expect(await screen.findByText(/wykonana prawidłowo/)).toBeInTheDocument();
+        fireEvent.click(screen.getByRole("button", { name: "Nie" }));
+
+        expect(await screen.findByText(/Zgłosiliśmy reklamację/)).toBeInTheDocument();
+        expect(api.post.mock.calls).toEqual([
+            ["/visits/7/confirm/", { step: "P1", answer: true }],
+            ["/visits/7/confirm/", { step: "P2", answer: false }]
+        ]);
+    });
+
     it("pokazuje komunikat, gdy wizyta nie istnieje lub jest cudza", async () => {
         api.get.mockRejectedValueOnce({ response: { status: 404, data: {} } });
         renderPage();

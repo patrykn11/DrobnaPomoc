@@ -53,6 +53,11 @@
     margin: 0;
 }
 
+.visit-actions__question {
+    font-size: 1.25rem;
+    font-weight: 700;
+}
+
 .visit-actions__check {
     display: flex;
     gap: 12px;

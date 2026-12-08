@@ -34,6 +34,11 @@ const OffersApi = {
     finishVisit: async (visitId) => {
         const response = await api.post(`/visits/${visitId}/finish/`);
         return response.data;
+    },
+
+    confirmVisit: async (visitId, step, answer) => {
+        const response = await api.post(`/visits/${visitId}/confirm/`, { step, answer });
+        return response.data;
     }
 };
 

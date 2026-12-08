@@ -5,6 +5,7 @@ import "../../../shared/components/Form.css";
 import { formatDate, formatPrice } from "../../../shared/utils/format";
 import { useAuth } from "../../auth/useAuth";
 import OffersApi from "../../offers/api/offersApi";
+import { ClientVisitConfirmation } from "../components/ClientVisitConfirmation";
 import { ContractorVisitActions } from "../components/ContractorVisitActions";
 import "./VisitPage.css";
 
@@ -76,6 +77,10 @@ export function VisitPage() {
     const isContractor = visit && user && visit.contractor === user.id;
     const backLink = getBackLink(visit, isContractor);
 
+    function handleUpdated(updated) {
+        setResult((current) => ({ ...current, visit: updated }));
+    }
+
     function renderCode() {
         const stateMessage = VISIT_STATE_MESSAGES[visit.status];
         if (stateMessage) {
@@ -131,13 +136,10 @@ export function VisitPage() {
             <>
                 {renderCode()}
 
-                {isContractor && (
-                    <ContractorVisitActions
-                        visit={visit}
-                        onUpdated={(updated) =>
-                            setResult((current) => ({ ...current, visit: updated }))
-                        }
-                    />
+                {isContractor ? (
+                    <ContractorVisitActions visit={visit} onUpdated={handleUpdated} />
+                ) : (
+                    <ClientVisitConfirmation visit={visit} onUpdated={handleUpdated} />
                 )}
 
                 <dl className="visit-details">
