@@ -1,4 +1,4 @@
-from django.db.models import Count, Q
+from django.db.models import Count, Prefetch, Q
 from rest_framework import status
 from rest_framework.generics import ListAPIView, RetrieveAPIView
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
@@ -8,7 +8,7 @@ from rest_framework.views import APIView
 
 from accounts.models import Role
 from accounts.permissions import IsConsultant
-from offers.models import Offer
+from offers.models import Offer, Visit
 
 from . import services
 from .models import Order, ServiceCategory
@@ -19,6 +19,27 @@ from .serializers import (
     PhoneOrderCreateSerializer,
     ServiceCategorySerializer,
 )
+
+
+def with_active_review(queryset):
+    """Prefetchuje ocenę aktywnej wizyty, żeby uniknąć N+1 na listach."""
+    return queryset.prefetch_related(
+        Prefetch(
+            "offers",
+            queryset=Offer.objects.filter(
+                status=Offer.Status.ACCEPTED
+            ).prefetch_related(
+                Prefetch(
+                    "visits",
+                    queryset=Visit.objects.exclude(
+                        status=Visit.Status.CANCELLED
+                    ).select_related("review"),
+                    to_attr="active_visits",
+                )
+            ),
+            to_attr="accepted_offers",
+        )
+    )
 
 
 class ServiceCategoryListView(ListAPIView):
@@ -66,9 +87,11 @@ class PhoneOrderListCreateView(APIView):
     parser_classes = [MultiPartParser, FormParser, JSONParser]
 
     def get(self, request):
-        orders = Order.objects.filter(
-            channel=Order.Channel.PHONE,
-        ).select_related("category", "contractor")
+        orders = with_active_review(
+            Order.objects.filter(
+                channel=Order.Channel.PHONE,
+            ).select_related("category", "contractor")
+        )
         return Response(
             OrderDetailSerializer(
                 orders,
@@ -106,8 +129,10 @@ class OrderDetailView(RetrieveAPIView):
                 channel=Order.Channel.WEB,
             )
 
-        return Order.objects.filter(visible_orders | Q(contractor=user)).select_related(
-            "category", "contractor"
+        return with_active_review(
+            Order.objects.filter(visible_orders | Q(contractor=user)).select_related(
+                "category", "contractor"
+            )
         )
 
 

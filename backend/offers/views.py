@@ -19,6 +19,7 @@ from .serializers import (
     OfferCreateSerializer,
     OfferSerializer,
     OpenOrderSerializer,
+    ReviewCreateSerializer,
     VisitSerializer,
 )
 
@@ -143,6 +144,19 @@ class ConfirmVisitView(APIView):
         return Response(VisitSerializer(visit).data)
 
 
+class ReviewVisitView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk):
+        serializer = ReviewCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        visit = services.review_visit(
+            visit_id=pk, user=request.user, **serializer.validated_data
+        )
+        return Response(VisitSerializer(visit).data, status=status.HTTP_201_CREATED)
+
+
 class VisitDetailView(RetrieveAPIView):
     # TODO: uprawnienia ról; konsultant też powinien widzieć wizytę (WU-27)
     permission_classes = [IsAuthenticated]
@@ -153,4 +167,4 @@ class VisitDetailView(RetrieveAPIView):
         user = self.request.user
         return Visit.objects.filter(
             Q(offer__order__created_by=user) | Q(offer__contractor=user)
-        ).select_related("offer__order__category", "offer__contractor")
+        ).select_related("offer__order__category", "offer__contractor", "review")
