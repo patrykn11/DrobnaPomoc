@@ -36,8 +36,30 @@ const OffersApi = {
         return response.data;
     },
 
-    confirmVisit: async (visitId, step, answer) => {
-        const response = await api.post(`/visits/${visitId}/confirm/`, { step, answer });
+    confirmVisit: async (
+        visitId,
+        step,
+        answer,
+        { complaint_description = "", complaint_photo = null } = {}
+    ) => {
+        if (complaint_photo) {
+            const formData = new FormData();
+            formData.append("step", step);
+            formData.append("answer", answer);
+            if (complaint_description) {
+                formData.append("complaint_description", complaint_description);
+            }
+            formData.append("complaint_photo", complaint_photo);
+            const response = await api.post(`/visits/${visitId}/confirm/`, formData, {
+                headers: { "Content-Type": "multipart/form-data" }
+            });
+            return response.data;
+        }
+
+        const payload = complaint_description
+            ? { step, answer, complaint_description }
+            : { step, answer };
+        const response = await api.post(`/visits/${visitId}/confirm/`, payload);
         return response.data;
     },
 

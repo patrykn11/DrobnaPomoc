@@ -1,9 +1,14 @@
+import io
+import tempfile
 from datetime import date, timedelta
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
+from PIL import Image
 from rest_framework import status
 from rest_framework.test import APITestCase
 
@@ -576,11 +581,11 @@ class ConfirmVisitApiTests(OffersApiTestCase):
         services.start_visit(visit_id=self.visit.id, user=self.contractor)
         services.finish_visit(visit_id=self.visit.id, user=self.contractor)
 
-    def confirm(self, step, answer, user=None):
+    def confirm(self, step, answer, user=None, **extra):
         self.client.force_authenticate(user or self.client_user)
         return self.client.post(
             reverse("visit-confirm", args=[self.visit.id]),
-            {"step": step, "answer": answer},
+            {"step": step, "answer": answer, **extra},
             format="json",
         )
 
@@ -617,12 +622,54 @@ class ConfirmVisitApiTests(OffersApiTestCase):
     def test_p2_no_opens_complaint(self):
         self.confirm("P1", True)
 
-        self.assertEqual(self.confirm("P2", False).status_code, status.HTTP_200_OK)
+        missing = self.confirm("P2", False, complaint_description="   ")
+        self.assertEqual(missing.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("complaint_description", missing.data)
+
+        response = self.confirm(
+            "P2", False, complaint_description="Nieszczelna uszczelka."
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
 
         self.order.refresh_from_db()
         self.visit.refresh_from_db()
         self.assertEqual(self.order.status, Order.Status.COMPLAINT)
         self.assertIs(self.visit.p2_answer, False)
+        self.assertEqual(self.visit.complaint_description, "Nieszczelna uszczelka.")
+
+    def test_p2_no_saves_optional_complaint_description_and_photo(self):
+        self.confirm("P1", True)
+
+        with tempfile.TemporaryDirectory() as media_dir:
+            with override_settings(MEDIA_ROOT=media_dir):
+                image_buffer = io.BytesIO()
+                Image.new("RGB", (10, 10), color="red").save(image_buffer, format="PNG")
+                photo = SimpleUploadedFile(
+                    "usterka.png", image_buffer.getvalue(), content_type="image/png"
+                )
+
+                self.client.force_authenticate(self.client_user)
+                response = self.client.post(
+                    reverse("visit-confirm", args=[self.visit.id]),
+                    {
+                        "step": "P2",
+                        "answer": False,
+                        "complaint_description": "  Kran nadal kapie.  ",
+                        "complaint_photo": photo,
+                    },
+                    format="multipart",
+                )
+
+                self.assertEqual(response.status_code, status.HTTP_200_OK)
+                self.assertEqual(
+                    response.data["complaint_description"], "Kran nadal kapie."
+                )
+                self.assertIn("usterka", response.data["complaint_photo"])
+                self.order.refresh_from_db()
+                self.visit.refresh_from_db()
+                self.assertEqual(self.order.status, Order.Status.COMPLAINT)
+                self.assertEqual(self.visit.complaint_description, "Kran nadal kapie.")
+                self.assertTrue(bool(self.visit.complaint_photo))
 
 
 class ReviewVisitApiTests(OffersApiTestCase):
@@ -685,7 +732,11 @@ class ReviewVisitApiTests(OffersApiTestCase):
         )
 
         services.confirm_visit(
-            visit_id=self.visit.id, user=self.client_user, step="P2", answer=False
+            visit_id=self.visit.id,
+            user=self.client_user,
+            step="P2",
+            answer=False,
+            complaint_description="Wymaga poprawy.",
         )
         self.assertEqual(
             self.review({"rating": 1}).status_code, status.HTTP_400_BAD_REQUEST
