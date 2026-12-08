@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useLocation, useParams } from "react-router";
 import { getErrorMessage } from "../../../shared/api/errors";
 import "../../../shared/components/Form.css";
 import { useAuth } from "../../auth/useAuth";
@@ -30,6 +30,7 @@ export function OrderDetailPage() {
 
 function OrderDetail({ id }) {
     const { user } = useAuth();
+    const location = useLocation();
 
     const [order, setOrder] = useState(null);
     const [loadError, setLoadError] = useState("");
@@ -52,6 +53,13 @@ function OrderDetail({ id }) {
     const visitBannerRef = useRef(null);
 
     const isAuthor = Boolean(order && user && order.created_by === user.id);
+    const backToPhoneOrders =
+        location.state?.from === "/consultant/phone-orders" ||
+        (user?.roles?.includes("consultant") && order?.channel === "PHONE");
+    const backPath = backToPhoneOrders ? "/consultant/phone-orders" : "/orders";
+    const backLabel = backToPhoneOrders
+        ? "Wróć do zleceń telefonicznych"
+        : "Wróć do moich zleceń";
 
     // Po akceptacji baner pojawia się na górze strony, a użytkownik jest przy ofertach
     useEffect(() => {
@@ -201,15 +209,15 @@ function OrderDetail({ id }) {
     if (notFound) {
         return (
             <section className="order-detail">
-                <Link to="/orders" className="order-detail__back">
-                    ← Wróć do moich zleceń
+                <Link to={backPath} className="order-detail__back">
+                    ← {backLabel}
                 </Link>
                 <div className="order-detail__card">
                     <h1>Nie znaleziono zlecenia</h1>
                     <p>To zlecenie nie istnieje lub nie masz do niego dostępu.</p>
                     <div className="form-actions">
-                        <Link to="/orders" className="btn btn--primary">
-                            Wróć do moich zleceń
+                        <Link to={backPath} className="btn btn--primary">
+                            {backLabel}
                         </Link>
                     </div>
                 </div>
@@ -220,8 +228,8 @@ function OrderDetail({ id }) {
     if (loadError) {
         return (
             <section className="order-detail">
-                <Link to="/orders" className="order-detail__back">
-                    ← Wróć do moich zleceń
+                <Link to={backPath} className="order-detail__back">
+                    ← {backLabel}
                 </Link>
                 <div className="order-detail__card">
                     <div className="form-alert" role="alert">
@@ -244,8 +252,8 @@ function OrderDetail({ id }) {
     if (!order) {
         return (
             <section className="order-detail">
-                <Link to="/orders" className="order-detail__back">
-                    ← Wróć do moich zleceń
+                <Link to={backPath} className="order-detail__back">
+                    ← {backLabel}
                 </Link>
                 <div className="order-detail__card">
                     <p role="status">Ładowanie szczegółów zlecenia...</p>
@@ -274,8 +282,8 @@ function OrderDetail({ id }) {
 
     return (
         <section className="order-detail">
-            <Link to="/orders" className="order-detail__back">
-                ← Wróć do moich zleceń
+            <Link to={backPath} className="order-detail__back">
+                ← {backLabel}
             </Link>
 
             <header className="order-detail__header">

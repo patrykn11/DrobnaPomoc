@@ -67,10 +67,10 @@ const SAMPLE_OFFERS = [
     }
 ];
 
-function renderPage(user = AUTHOR_USER, orderId = "10") {
+function renderPage(user = AUTHOR_USER, orderId = "10", initialEntry = `/orders/${orderId}`) {
     return render(
         <AuthContext.Provider value={{ user, isAuthenticated: true, isLoading: false }}>
-            <MemoryRouter initialEntries={[`/orders/${orderId}`]}>
+            <MemoryRouter initialEntries={[initialEntry]}>
                 <Routes>
                     <Route path="/orders/:id" element={<OrderDetailPage />} />
                 </Routes>
@@ -218,4 +218,68 @@ describe("OrderDetailPage", () => {
         expect(api.get).toHaveBeenCalledTimes(1);
         expect(api.get).toHaveBeenCalledWith("/orders/10/");
     });
+    it("pozwala konsultantowi wrócić do listy zleceń telefonicznych", async () => {
+        const consultant = {
+            id: 3,
+            username: "konsultant",
+            roles: ["client", "consultant"]
+        };
+        api.get.mockResolvedValueOnce({
+            data: {
+                ...BASE_ORDER,
+                channel: "PHONE",
+                created_by: 1
+            }
+        });
+
+        renderPage(consultant, "10", {
+            pathname: "/orders/10",
+            state: { from: "/consultant/phone-orders" }
+        });
+
+        const backLink = await screen.findByRole("link", {
+            name: /Wróć do zleceń telefonicznych/i
+        });
+
+        expect(backLink).toHaveAttribute("href", "/consultant/phone-orders");
+        expect(api.get).toHaveBeenCalledTimes(1);
+    });
+
+    it("po bezpośrednim otwarciu zlecenia telefonicznego konsultant wraca do listy telefonicznej", async () => {
+        const consultant = {
+            id: 3,
+            username: "konsultant",
+            roles: ["client", "consultant"]
+        };
+        api.get.mockResolvedValueOnce({
+            data: {
+                ...BASE_ORDER,
+                channel: "PHONE",
+                created_by: 1
+            }
+        });
+
+        renderPage(consultant);
+
+        const backLink = await screen.findByRole("link", {
+            name: /Wróć do zleceń telefonicznych/i
+        });
+
+        expect(backLink).toHaveAttribute("href", "/consultant/phone-orders");
+    });
+
+    it("klient nadal wraca do swoich zleceń", async () => {
+        api.get
+            .mockResolvedValueOnce({ data: BASE_ORDER })
+            .mockResolvedValueOnce({ data: SAMPLE_OFFERS });
+
+        renderPage();
+
+        const backLink = await screen.findByRole("link", {
+            name: /Wróć do moich zleceń/i
+        });
+
+        expect(backLink).toHaveAttribute("href", "/orders");
+    });
+
 });
