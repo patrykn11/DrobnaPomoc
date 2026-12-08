@@ -161,7 +161,8 @@ def finish_visit(*, visit_id, user):
 def confirm_visit(*, visit_id, user, step, answer):
     """P1: czy praca została wykonana, P2: czy wykonano ją prawidłowo.
 
-    Odpowiada tylko zleceniodawca. "Nie" na którymkolwiek kroku to reklamacja.
+    Odpowiada tylko zleceniodawca. Zgodnie z SC-04: "Nie" na P1 przekazuje zlecenie
+    konsultantowi do wyjaśnienia, a "Tak" na P1 i "Nie" na P2 otwiera reklamację.
     """
     # TODO: konsultant wprowadza P1/P2 przy zleceniu telefonicznym (UC-05)
     # TODO: symulacja prowizji po P1 i wypłaty po P2 (WF-13)
@@ -190,12 +191,12 @@ def confirm_visit(*, visit_id, user, step, answer):
         visit.p2_answered_at = now
         visit.save(update_fields=["p2_answer", "p2_answered_at"])
 
-    if answer is False:
-        order.status = Order.Status.COMPLAINT
-    elif step == "P2":
-        order.status = Order.Status.COMPLETED
+    if step == "P1":
+        if answer:
+            return visit
+        order.status = Order.Status.UNDER_CLARIFICATION
     else:
-        return visit
+        order.status = Order.Status.COMPLETED if answer else Order.Status.COMPLAINT
 
     order.save(update_fields=["status", "updated_at"])
     return visit

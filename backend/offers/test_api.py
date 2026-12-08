@@ -579,7 +579,7 @@ class ConfirmVisitApiTests(OffersApiTestCase):
         self.order.refresh_from_db()
         self.assertEqual(self.order.status, Order.Status.COMPLETED)
 
-    def test_p1_no_opens_complaint_and_only_client_can_answer(self):
+    def test_p1_no_goes_to_clarification_and_only_client_can_answer(self):
         self.assertEqual(
             self.confirm("P1", True, user=self.contractor).status_code,
             status.HTTP_403_FORBIDDEN,
@@ -588,7 +588,17 @@ class ConfirmVisitApiTests(OffersApiTestCase):
         self.assertEqual(self.confirm("P1", False).status_code, status.HTTP_200_OK)
 
         self.order.refresh_from_db()
-        self.assertEqual(self.order.status, Order.Status.COMPLAINT)
+        self.assertEqual(self.order.status, Order.Status.UNDER_CLARIFICATION)
         self.assertEqual(
             self.confirm("P2", True).status_code, status.HTTP_400_BAD_REQUEST
         )
+
+    def test_p2_no_opens_complaint(self):
+        self.confirm("P1", True)
+
+        self.assertEqual(self.confirm("P2", False).status_code, status.HTTP_200_OK)
+
+        self.order.refresh_from_db()
+        self.visit.refresh_from_db()
+        self.assertEqual(self.order.status, Order.Status.COMPLAINT)
+        self.assertIs(self.visit.p2_answer, False)
