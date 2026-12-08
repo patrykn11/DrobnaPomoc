@@ -33,7 +33,7 @@ function Detail({ order }) {
         <section className="orders-box"><h2>Informacje o zleceniu</h2><Facts rows={[
             ["Kategoria", order.category_name], ["Opis", order.description],
             ["Preferowany termin", order.is_flexible_date ? "Elastyczny" : formatDate(order.requested_date)],
-            ["Pora dnia", { MORNING: "Rano", AFTERNOON: "Po południu", EVENING: "Wieczorem", ANY: "Dowolna" }[order.preferred_time_of_day]],
+            ["Pora dnia", { MORNING: "Rano", AFTERNOON: "Po południu", EVENING: "Wieczorem", "": "Dowolna" }[order.preferred_time_of_day]],
             ["Adres", `${order.street} ${order.building_number}${order.apartment_number ? `/${order.apartment_number}` : ""}, ${order.postal_code} ${order.city}`],
             ["Kanał", order.channel === "PHONE" ? "Telefon" : "Aplikacja"],
             ["Kwota zaakceptowanej oferty", accepted ? formatPrice(accepted.price) : "Nie wybrano oferty"],
@@ -69,7 +69,12 @@ export function ConsultantOrdersPage() {
         if (!allowed) return;
         let active = true;
         api.get(id ? `/consultant/orders/${id}/` : `/consultant/orders/?group=${group}`)
-            .then(({ data }) => { if (active) setResult({ id, group, data }); })
+            .then(({ data }) => {
+                if (active) {
+                    setResult({ id, group, data });
+                    setError("");
+                }
+            })
             .catch((err) => { if (active) setError(getErrorMessage(err, "Nie udało się pobrać zleceń.")); });
         return () => { active = false; };
     }, [id, group, allowed, attempt]);
@@ -81,6 +86,6 @@ export function ConsultantOrdersPage() {
             : data === null ? <p role="status">Ładowanie zleceń...</p>
             : id ? <Detail order={data} />
             : data.length === 0 ? <p>Brak zleceń w tej grupie.</p>
-            : <ul className="orders-list">{data.map((order) => <li className="orders-box" key={order.id}><Link to={`/consultant/orders/${order.id}`}><strong>#{order.id} · {order.category_name}</strong></Link><OrderStatusBadge status={order.status} /><p>{order.description}</p><p>{order.city} · {formatDate(order.requested_date)} · {order.channel === "PHONE" ? "Telefon" : "Aplikacja"}</p></li>)}</ul>}
+            : <ul className="orders-list">{data.map((order) => <li className="orders-box" key={order.id}><Link to={`/consultant/orders/${order.id}`}><strong>#{order.id} · {order.category_name}</strong></Link><OrderStatusBadge status={order.status} /><p>{order.description}</p><p>{order.city} · {order.is_flexible_date ? "Elastyczny termin" : formatDate(order.requested_date)} · {order.channel === "PHONE" ? "Telefon" : "Aplikacja"}</p></li>)}</ul>}
     </section>;
 }

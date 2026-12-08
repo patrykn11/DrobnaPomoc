@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router";
+import { Link, MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, expect, it, vi } from "vitest";
 import api from "../../../shared/api/api";
 import { useAuth } from "../../auth/useAuth";
@@ -9,7 +9,7 @@ vi.mock("../../../shared/api/api", () => ({ default: { get: vi.fn() } }));
 vi.mock("../../auth/useAuth", () => ({ useAuth: vi.fn() }));
 afterEach(() => { cleanup(); vi.resetAllMocks(); });
 function show(path = "/consultant/orders") {
-    render(<MemoryRouter initialEntries={[path]}><Routes><Route path="/consultant/orders" element={<ConsultantOrdersPage />} /><Route path="/consultant/orders/:id" element={<ConsultantOrdersPage />} /></Routes></MemoryRouter>);
+    return render(<MemoryRouter initialEntries={[path]}><Routes><Route path="/consultant/orders" element={<ConsultantOrdersPage />} /><Route path="/consultant/orders/:id" element={<ConsultantOrdersPage />} /></Routes></MemoryRouter>);
 }
 it("blocks users without consultant role", () => {
     useAuth.mockReturnValue({ user: { roles: ["client"] } });
@@ -52,4 +52,39 @@ it.each([
     expect(screen.getByText("Wykonawca nie wykonał uzgodnionych prac.")).toBeInTheDocument();
     expect(screen.getByText(photoLabel)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Zobacz zdjęcie" })).toHaveAttribute("href", "/media/visits/complaints/problem.png");
+});
+
+
+it("shows flexible and fixed dates in the list", async () => {
+    useAuth.mockReturnValue({ user: { roles: ["consultant"] } });
+    api.get.mockResolvedValue({ data: [
+        { id: 1, category_name: "Hydraulika", city: "Warszawa", is_flexible_date: true, requested_date: null },
+        { id: 2, category_name: "Zakupy", city: "Kraków", is_flexible_date: false, requested_date: "2026-12-10" }
+    ] });
+    show();
+    expect(await screen.findByText(/Warszawa · Elastyczny termin/)).toBeInTheDocument();
+    expect(screen.getByText(/Kraków · 10.12.2026/)).toBeInTheDocument();
+});
+
+it("shows any time for an empty time preference", async () => {
+    useAuth.mockReturnValue({ user: { roles: ["consultant"] } });
+    api.get.mockResolvedValue({ data: { id: 1, offers: [], preferred_time_of_day: "" } });
+    show("/consultant/orders/1");
+    expect(await screen.findByText("Dowolna")).toBeInTheDocument();
+});
+
+it("clears a previous error after navigation loads data successfully", async () => {
+    useAuth.mockReturnValue({ user: { roles: ["consultant"] } });
+    api.get.mockRejectedValueOnce({ response: { status: 500 } })
+        .mockResolvedValueOnce({ data: [] });
+    function TestPage() {
+        return <><Link to="/consultant/orders">Back to list</Link><ConsultantOrdersPage /></>;
+    }
+    render(<MemoryRouter initialEntries={["/consultant/orders/1"]}><Routes>
+        <Route path="/consultant/orders/:id?" element={<TestPage />} />
+    </Routes></MemoryRouter>);
+    await screen.findByRole("alert");
+    fireEvent.click(screen.getByRole("link", { name: "Back to list" }));
+    expect(await screen.findByText("Brak zleceń w tej grupie.")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });
