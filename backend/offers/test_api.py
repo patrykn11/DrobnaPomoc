@@ -533,6 +533,9 @@ class VisitLifecycleApiTests(OffersApiTestCase):
         response = self.post(self.contractor, "visit-finish")
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            response.data["order_status"], Order.Status.AWAITING_ACCEPTANCE
+        )
         self.visit.refresh_from_db()
         self.order.refresh_from_db()
         self.assertEqual(self.visit.status, Visit.Status.COMPLETED)

@@ -167,6 +167,17 @@ describe("VisitPage", () => {
         expect(screen.getByText("0427")).toBeInTheDocument();
     });
 
+    it("informuje wykonawcę o reklamacji po zakończonej wizycie", async () => {
+        api.get.mockResolvedValueOnce({
+            data: { ...VISIT, status: "COMPLETED", order_status: "COMPLAINT" }
+        });
+        renderPage();
+
+        expect(
+            await screen.findByText(/Zleceniodawca złożył reklamację jakości pracy/)
+        ).toBeInTheDocument();
+    });
+
     it("pokazuje komunikat, gdy wizyta nie istnieje lub jest cudza", async () => {
         api.get.mockRejectedValueOnce({ response: { status: 404, data: {} } });
         renderPage();

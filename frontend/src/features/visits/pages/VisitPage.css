@@ -112,6 +112,12 @@
     border-radius: 12px;
 }
 
+.visit-closed--warning {
+    color: #5c1a00;
+    background: #fff4e5;
+    border: 3px solid #c2410c;
+}
+
 .visit-details {
     display: grid;
     gap: 12px;

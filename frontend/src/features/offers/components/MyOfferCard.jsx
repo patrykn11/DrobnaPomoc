@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router";
 import { formatDate, formatPrice } from "../../../shared/utils/format";
+import { OrderStatusBadge } from "../../orders/components/OrderStatusBadge";
 import "../../orders/components/OrderStatusBadge.css";
 import { formatOrderSchedule, getOfferStatusLabel } from "../../orders/constants/orderStatus";
 
@@ -55,6 +56,14 @@ export function MyOfferCard({ offer, onWithdraw }) {
                         })}
                     </dd>
                 </div>
+                {offer.status === "ACCEPTED" && offer.order_status && (
+                    <div>
+                        <dt>Etap zlecenia</dt>
+                        <dd>
+                            <OrderStatusBadge status={offer.order_status} />
+                        </dd>
+                    </div>
+                )}
             </dl>
 
             {offer.comment && <p className="offers-card__description">{offer.comment}</p>}
