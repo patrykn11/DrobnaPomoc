@@ -67,7 +67,6 @@ class PhoneOrderListCreateView(APIView):
 
     def get(self, request):
         orders = Order.objects.filter(
-            created_by=request.user,
             channel=Order.Channel.PHONE,
         ).select_related("category", "contractor")
         return Response(
@@ -93,19 +92,26 @@ class PhoneOrderListCreateView(APIView):
 
 
 class OrderDetailView(RetrieveAPIView):
-    # TODO: uprawnienia ról; konsultant też powinien widzieć zlecenie (WU-27)
     permission_classes = [IsAuthenticated]
     serializer_class = OrderDetailSerializer
 
     def get_queryset(self):
         # Cudze zlecenie zwraca 404, żeby nie ujawniać jego istnienia ani adresu
         user = self.request.user
-        own_orders = Q(created_by=user)
-        if not user.has_role(Role.Code.CONSULTANT):
-            own_orders &= Q(channel=Order.Channel.WEB)
-        return Order.objects.filter(own_orders | Q(contractor=user)).select_related(
-            "category", "contractor"
-        )
+        if user.has_role(Role.Code.CONSULTANT):
+            visible_orders = (
+                Q(created_by=user)
+                | Q(channel=Order.Channel.PHONE)
+            )
+        else:
+            visible_orders = Q(
+                created_by=user,
+                channel=Order.Channel.WEB,
+            )
+
+        return Order.objects.filter(
+            visible_orders | Q(contractor=user)
+        ).select_related("category", "contractor")
 
 
 class CancelOrderView(APIView):

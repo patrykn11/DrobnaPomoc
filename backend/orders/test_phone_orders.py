@@ -84,12 +84,13 @@ class PhoneOrderApiTests(APITestCase):
         self.assertIsNone(order.contractor)
         self.assertEqual(response.data["quoted_price"], "120.00")
 
-    def test_phone_order_requires_name_phone_consent_and_nonnegative_price(self):
+    def test_phone_order_requires_name_phone_consent_and_positive_price(self):
         self.client.force_authenticate(self.consultant)
         invalid_payloads = [
             {"recipient_name": ""},
             {"recipient_phone": "not-a-phone"},
             {"recipient_consent": False},
+            {"quoted_price": "0.00"},
             {"quoted_price": "-10.00"},
         ]
 
@@ -132,9 +133,14 @@ class PhoneOrderApiTests(APITestCase):
         self.assertIn("category", response.data)
         self.assertFalse(Order.objects.exists())
 
-    def test_consultant_lists_only_own_phone_orders(self):
+    def test_consultant_lists_phone_orders_from_all_consultants(self):
         self.client.force_authenticate(self.consultant)
-        own_response = self.client.post(self.url, self.payload, format="json")
+
+        own_response = self.client.post(
+            self.url,
+            self.payload,
+            format="json",
+        )
         self.assertEqual(own_response.status_code, status.HTTP_201_CREATED)
 
         another_consultant = User.objects.create_user(
@@ -145,15 +151,20 @@ class PhoneOrderApiTests(APITestCase):
         consultant_role = Role.objects.get(code=Role.Code.CONSULTANT)
         another_consultant.roles.add(consultant_role)
         self.client.force_authenticate(another_consultant)
-        other_response = self.client.post(self.url, self.payload, format="json")
+
+        other_response = self.client.post(
+            self.url,
+            self.payload,
+            format="json",
+        )
         self.assertEqual(other_response.status_code, status.HTTP_201_CREATED)
 
         self.client.force_authenticate(self.consultant)
         response = self.client.get(self.url)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(
-            [item["id"] for item in response.data],
-            [own_response.data["id"]],
+            {item["id"] for item in response.data},
+            {own_response.data["id"], other_response.data["id"]},
         )
 
     def test_phone_order_is_not_in_regular_web_order_list(self):
@@ -191,3 +202,30 @@ class PhoneOrderApiTests(APITestCase):
         response = self.client.post(reverse("order-cancel", args=[order_id]))
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data["status"], Order.Status.CANCELLED)
+
+    def test_phone_order_detail_is_visible_to_other_consultant(self):
+        self.client.force_authenticate(self.consultant)
+
+        create_response = self.client.post(
+            self.url,
+            self.payload,
+            format="json",
+        )
+        self.assertEqual(create_response.status_code, status.HTTP_201_CREATED)
+
+        another_consultant = User.objects.create_user(
+            username="another-consultant",
+            email="another-consultant@example.com",
+            password="test-pass-123",
+        )
+        consultant_role = Role.objects.get(code=Role.Code.CONSULTANT)
+        another_consultant.roles.add(consultant_role)
+
+        self.client.force_authenticate(another_consultant)
+
+        response = self.client.get(
+            reverse("order-detail", args=[create_response.data["id"]])
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["channel"], Order.Channel.PHONE)
