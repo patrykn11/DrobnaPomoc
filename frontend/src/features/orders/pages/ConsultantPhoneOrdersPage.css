@@ -1,0 +1,169 @@
+.consultant-phone-orders {
+    display: grid;
+    gap: 24px;
+    max-width: 1000px;
+    margin: 0 auto;
+    padding: 40px 24px;
+    font-size: 1.05rem;
+    line-height: 1.5;
+}
+.consultant-phone-orders__header,
+.phone-order-editor__header,
+.phone-order-list__header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+}
+.consultant-phone-orders__header h1,
+.phone-order-editor__header h2,
+.phone-order-list__header h2 {
+    margin: 0;
+}
+.consultant-phone-orders__header p {
+    margin: 6px 0 0;
+    color: var(--color-muted);
+}
+.phone-order-editor,
+.phone-order-list,
+.phone-order-section,
+.phone-order-card {
+    display: grid;
+    gap: 20px;
+    padding: 24px 28px;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: 12px;
+}
+.phone-order-form,
+.phone-order-summary {
+    display: grid;
+    gap: 20px;
+}
+.phone-order-section {
+    min-width: 0;
+    margin: 0;
+}
+.phone-order-section legend {
+    float: left;
+    width: 100%;
+    padding: 0;
+    font-size: 1.2rem;
+    font-weight: 700;
+}
+.phone-order-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+}
+.phone-order-consent {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    cursor: pointer;
+}
+.phone-order-consent input {
+    width: 20px;
+    height: 20px;
+    flex-shrink: 0;
+    accent-color: var(--color-primary);
+}
+.phone-order-summary-row {
+    display: grid;
+    grid-template-columns: 190px minmax(0, 1fr);
+    gap: 16px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--color-border);
+}
+.phone-order-summary-row:last-child {
+    border-bottom: 0;
+}
+.phone-order-summary-row dt {
+    color: var(--color-muted);
+}
+.phone-order-summary-row dd {
+    margin: 0;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+.phone-order-list__items {
+    display: grid;
+    gap: 16px;
+}
+.phone-order-card {
+    gap: 14px;
+}
+.phone-order-card__heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+.phone-order-card__heading h2 {
+    margin: 0;
+    font-size: 1.2rem;
+}
+.phone-order-card p {
+    margin: 0;
+    white-space: pre-wrap;
+}
+.phone-order-status {
+    padding: 4px 10px;
+    color: var(--color-primary-dark);
+    background: var(--color-mint);
+    border: 1px solid var(--color-primary);
+    border-radius: 999px;
+    font-size: 0.9rem;
+    font-weight: 700;
+}
+.phone-order-card__meta {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 24px;
+    margin: 0;
+}
+.phone-order-card__meta div {
+    display: grid;
+    gap: 2px;
+}
+.phone-order-card__meta dt {
+    color: var(--color-muted);
+    font-size: 0.9rem;
+}
+.phone-order-card__meta dd {
+    margin: 0;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+.phone-order-success {
+    padding: 14px 18px;
+    color: var(--color-primary-dark);
+    background: var(--color-mint);
+    border: 1px solid var(--color-primary);
+    border-radius: 8px;
+}
+@media (max-width: 650px) {
+    .consultant-phone-orders {
+        padding: 24px 16px;
+    }
+    .phone-order-editor,
+    .phone-order-list,
+    .phone-order-section,
+    .phone-order-card {
+        padding: 20px;
+    }
+    .phone-order-grid,
+    .phone-order-card__meta,
+    .phone-order-summary-row {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .phone-order-summary-row {
+        gap: 2px;
+    }
+    .consultant-phone-orders__header > .btn,
+    .phone-order-card > .btn {
+        width: 100%;
+    }
+}

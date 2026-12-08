@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, Navigate, useMatch, useParams } from "react-router";
 import { getErrorMessage } from "../../../shared/api/errors";
 import "../../../shared/components/Form.css";
+import { isConsultant } from "../../auth/roles";
 import { useAuth } from "../../auth/useAuth";
 import OrdersApi from "../api/ordersApi";
 import { OfferCard } from "../components/OfferCard";
@@ -80,6 +81,7 @@ export function OrderDetailPage() {
 
 function OrderDetail({ id }) {
     const { user } = useAuth();
+    const phoneOrderMatch = useMatch("/consultant/phone-orders/:id");
 
     const [order, setOrder] = useState(null);
     const [loadError, setLoadError] = useState("");
@@ -102,6 +104,9 @@ function OrderDetail({ id }) {
     const visitBannerRef = useRef(null);
 
     const isAuthor = Boolean(order && user && order.created_by === user.id);
+    const backToPhoneOrders = Boolean(phoneOrderMatch);
+    const backPath = backToPhoneOrders ? "/consultant/phone-orders" : "/orders";
+    const backLabel = backToPhoneOrders ? "Wróć do zleceń telefonicznych" : "Wróć do moich zleceń";
 
     // Po akceptacji baner pojawia się na górze strony, a użytkownik jest przy ofertach
     useEffect(() => {
@@ -248,18 +253,27 @@ function OrderDetail({ id }) {
         }
     }
 
+    if (order && isConsultant(user)) {
+        if (order.channel === "PHONE" && !backToPhoneOrders) {
+            return <Navigate to={`/consultant/phone-orders/${id}`} replace />;
+        }
+        if (order.channel === "WEB" && backToPhoneOrders) {
+            return <Navigate to={`/orders/${id}`} replace />;
+        }
+    }
+
     if (notFound) {
         return (
             <section className="order-detail">
-                <Link to="/orders" className="order-detail__back">
-                    ← Wróć do moich zleceń
+                <Link to={backPath} className="order-detail__back">
+                    ← {backLabel}
                 </Link>
                 <div className="order-detail__card">
                     <h1>Nie znaleziono zlecenia</h1>
                     <p>To zlecenie nie istnieje lub nie masz do niego dostępu.</p>
                     <div className="form-actions">
-                        <Link to="/orders" className="btn btn--primary">
-                            Wróć do moich zleceń
+                        <Link to={backPath} className="btn btn--primary">
+                            {backLabel}
                         </Link>
                     </div>
                 </div>
@@ -270,8 +284,8 @@ function OrderDetail({ id }) {
     if (loadError) {
         return (
             <section className="order-detail">
-                <Link to="/orders" className="order-detail__back">
-                    ← Wróć do moich zleceń
+                <Link to={backPath} className="order-detail__back">
+                    ← {backLabel}
                 </Link>
                 <div className="order-detail__card">
                     <div className="form-alert" role="alert">
@@ -294,8 +308,8 @@ function OrderDetail({ id }) {
     if (!order) {
         return (
             <section className="order-detail">
-                <Link to="/orders" className="order-detail__back">
-                    ← Wróć do moich zleceń
+                <Link to={backPath} className="order-detail__back">
+                    ← {backLabel}
                 </Link>
                 <div className="order-detail__card">
                     <p role="status">Ładowanie szczegółów zlecenia...</p>
@@ -325,8 +339,8 @@ function OrderDetail({ id }) {
 
     return (
         <section className="order-detail">
-            <Link to="/orders" className="order-detail__back">
-                ← Wróć do moich zleceń
+            <Link to={backPath} className="order-detail__back">
+                ← {backLabel}
             </Link>
 
             <header className="order-detail__header">
