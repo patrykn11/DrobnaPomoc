@@ -154,11 +154,15 @@ class ConsultantOrderListView(ListAPIView):
         from rest_framework.exceptions import ValidationError
 
         orders = Order.objects.select_related("category").annotate(
-            offers_count=Count("offers", filter=~Q(offers__status=Offer.Status.WITHDRAWN))
+            offers_count=Count(
+                "offers", filter=~Q(offers__status=Offer.Status.WITHDRAWN)
+            )
         )
         group = self.request.query_params.get("group", "all")
         if group == "active":
-            return orders.exclude(status__in=[Order.Status.COMPLETED, Order.Status.CANCELLED])
+            return orders.exclude(
+                status__in=[Order.Status.COMPLETED, Order.Status.CANCELLED]
+            )
         if group == "completed":
             return orders.filter(status=Order.Status.COMPLETED)
         if group == "cancelled":
@@ -171,6 +175,6 @@ class ConsultantOrderListView(ListAPIView):
 class ConsultantOrderDetailView(RetrieveAPIView):
     permission_classes = [IsConsultant]
     serializer_class = ConsultantOrderSerializer
-    queryset = Order.objects.select_related("category", "created_by", "contractor").prefetch_related(
-        "offers__contractor", "offers__visits"
-    )
+    queryset = Order.objects.select_related(
+        "category", "created_by", "contractor"
+    ).prefetch_related("offers__contractor", "offers__visits")

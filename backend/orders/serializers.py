@@ -158,13 +158,18 @@ class OrderDetailSerializer(serializers.ModelSerializer):
 
 class ConsultantOrderSerializer(OrderDetailSerializer):
     client_name = serializers.SerializerMethodField()
-    client_phone = serializers.CharField(source="created_by.phone_number", read_only=True)
+    client_phone = serializers.CharField(
+        source="created_by.phone_number", read_only=True
+    )
     contractor_phone = serializers.SerializerMethodField()
     offers = serializers.SerializerMethodField()
 
     class Meta(OrderDetailSerializer.Meta):
         fields = OrderDetailSerializer.Meta.fields + [
-            "client_name", "client_phone", "contractor_phone", "offers"
+            "client_name",
+            "client_phone",
+            "contractor_phone",
+            "offers",
         ]
         read_only_fields = fields
 
@@ -175,26 +180,35 @@ class ConsultantOrderSerializer(OrderDetailSerializer):
         return order.contractor.phone_number if order.contractor else None
 
     def get_offers(self, order):
-        return [{
-            "id": offer.pk,
-            "contractor_name": offer.contractor.get_full_name().strip() or offer.contractor.username,
-            "price": str(offer.price),
-            "status": offer.get_status_display(),
-            "accepted": offer.status == "ACCEPTED",
-            "proposed_date": offer.proposed_date,
-            "comment": offer.comment,
-            "visits": [{
-                "id": visit.pk,
-                "status": visit.get_status_display(),
-                "scheduled_date": visit.scheduled_date,
-                "started_at": visit.started_at,
-                "finished_at": visit.finished_at,
-                "cancel_reason": visit.cancel_reason,
-                "p1_answer": visit.p1_answer,
-                "p2_answer": visit.p2_answer,
-                "p1_answered_at": visit.p1_answered_at,
-                "p2_answered_at": visit.p2_answered_at,
-                "complaint_description": visit.complaint_description,
-                "complaint_photo": visit.complaint_photo.url if visit.complaint_photo else None,
-            } for visit in offer.visits.all()],
-        } for offer in order.offers.all()]
+        return [
+            {
+                "id": offer.pk,
+                "contractor_name": offer.contractor.get_full_name().strip()
+                or offer.contractor.username,
+                "price": str(offer.price),
+                "status": offer.get_status_display(),
+                "accepted": offer.status == "ACCEPTED",
+                "proposed_date": offer.proposed_date,
+                "comment": offer.comment,
+                "visits": [
+                    {
+                        "id": visit.pk,
+                        "status": visit.get_status_display(),
+                        "scheduled_date": visit.scheduled_date,
+                        "started_at": visit.started_at,
+                        "finished_at": visit.finished_at,
+                        "cancel_reason": visit.cancel_reason,
+                        "p1_answer": visit.p1_answer,
+                        "p2_answer": visit.p2_answer,
+                        "p1_answered_at": visit.p1_answered_at,
+                        "p2_answered_at": visit.p2_answered_at,
+                        "complaint_description": visit.complaint_description,
+                        "complaint_photo": (
+                            visit.complaint_photo.url if visit.complaint_photo else None
+                        ),
+                    }
+                    for visit in offer.visits.all()
+                ],
+            }
+            for offer in order.offers.all()
+        ]
