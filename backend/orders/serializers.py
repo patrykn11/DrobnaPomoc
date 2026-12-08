@@ -2,6 +2,8 @@ from decimal import Decimal
 
 from rest_framework import serializers
 
+from offers.models import Review, Visit
+
 from .models import Order, ServiceCategory
 
 
@@ -21,6 +23,8 @@ class OrderCreateSerializer(serializers.ModelSerializer):
             "category",
             "description",
             "requested_date",
+            "is_flexible_date",
+            "preferred_time_of_day",
             "street",
             "building_number",
             "apartment_number",
@@ -60,6 +64,8 @@ class OrderListSerializer(serializers.ModelSerializer):
             "description",
             "city",
             "requested_date",
+            "is_flexible_date",
+            "preferred_time_of_day",
             "status",
             "channel",
             "recipient_name",
@@ -78,6 +84,7 @@ class OrderDetailSerializer(serializers.ModelSerializer):
 
     category_name = serializers.CharField(source="category.name", read_only=True)
     contractor_name = serializers.SerializerMethodField()
+    review = serializers.SerializerMethodField()
 
     class Meta:
         model = Order
@@ -88,6 +95,8 @@ class OrderDetailSerializer(serializers.ModelSerializer):
             "category_name",
             "description",
             "requested_date",
+            "is_flexible_date",
+            "preferred_time_of_day",
             "street",
             "building_number",
             "apartment_number",
@@ -103,6 +112,7 @@ class OrderDetailSerializer(serializers.ModelSerializer):
             "contractor",
             "contractor_name",
             "status",
+            "review",
             "created_at",
             "updated_at",
         ]
@@ -112,3 +122,35 @@ class OrderDetailSerializer(serializers.ModelSerializer):
         if order.contractor is None:
             return None
         return order.contractor.get_full_name().strip() or order.contractor.username
+
+    def get_review(self, order):
+        if order.status != Order.Status.COMPLETED:
+            return None
+
+        review = None
+        if hasattr(order, "accepted_offers"):
+            for offer in order.accepted_offers:
+                for visit in offer.active_visits:
+                    try:
+                        review = visit.review
+                    except Review.DoesNotExist:
+                        review = None
+                    if review is not None:
+                        break
+                if review is not None:
+                    break
+        else:
+            review = (
+                Review.objects.filter(visit__offer__order=order)
+                .exclude(visit__status=Visit.Status.CANCELLED)
+                .first()
+            )
+
+        if review is None:
+            return None
+        return {
+            "id": review.id,
+            "rating": review.rating,
+            "comment": review.comment,
+            "created_at": review.created_at,
+        }

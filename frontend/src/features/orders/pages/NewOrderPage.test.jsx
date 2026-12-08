@@ -109,6 +109,8 @@ describe("NewOrderPage", () => {
                 category: 1,
                 description: "Cieknący kran",
                 requested_date: "2099-12-10",
+                is_flexible_date: false,
+                preferred_time_of_day: "",
                 street: "Puławska",
                 building_number: "15",
                 apartment_number: "",
@@ -143,7 +145,7 @@ describe("NewOrderPage", () => {
 
         fill("Imię i nazwisko odbiorcy", "Anna Nowak");
         fill("Telefon odbiorcy", "500 600 700");
-        fireEvent.click(screen.getByRole("checkbox"));
+        fireEvent.click(screen.getByLabelText(/Odbiorca zgodził się/i));
         click("Dalej: podsumowanie");
         click("Wyślij zlecenie");
 
@@ -257,7 +259,7 @@ describe("NewOrderPage", () => {
         fillOrder();
         fill("Imię i nazwisko odbiorcy", "Anna Nowak");
         fill("Telefon odbiorcy", "500 600 700");
-        fireEvent.click(screen.getByRole("checkbox"));
+        fireEvent.click(screen.getByLabelText(/Odbiorca zgodził się/i));
 
         click("Dalej: podsumowanie");
         click("Wyślij zlecenie");
@@ -268,6 +270,37 @@ describe("NewOrderPage", () => {
         expect(screen.getByLabelText("Dla bliskiej osoby")).toBeChecked();
         expect(screen.getByLabelText("Opis")).toHaveValue("");
         expect(screen.getByLabelText("Imię i nazwisko odbiorcy")).toHaveValue("");
+    });
+
+    it("pozwala złożyć zlecenie z terminem elastycznym bez daty i z porą dnia", async () => {
+        api.post.mockResolvedValueOnce({ data: { id: 13 } });
+        await renderPage();
+        fill("Kategoria usługi", "1");
+        fill("Opis", "Cieknący kran");
+        fireEvent.click(screen.getByLabelText(/Termin elastyczny/i));
+        fill(/^Pora dnia/, "MORNING");
+        fill("Ulica", "Puławska");
+        fill("Numer budynku", "15");
+        fill("Kod pocztowy", "02515");
+        fill("Miasto", "Warszawa");
+
+        click("Dalej: podsumowanie");
+
+        expect(screen.getByText("Termin elastyczny, Rano (8:00–12:00)")).toBeInTheDocument();
+        click("Wyślij zlecenie");
+
+        expect(
+            await screen.findByRole("heading", { name: "Zlecenie wysłane" })
+        ).toBeInTheDocument();
+        expect(api.post).toHaveBeenCalledWith(
+            "/orders/",
+            expect.objectContaining({
+                requested_date: null,
+                is_flexible_date: true,
+                preferred_time_of_day: "MORNING"
+            }),
+            undefined
+        );
     });
 
     it("pozwala ponowić pobieranie kategorii", async () => {

@@ -7,3 +7,8 @@ export function hasRole(user, role) {
 export function isContractor(user) {
     return hasRole(user, "contractor");
 }
+
+/** Konsultant - role nadaje administrator systemu. */
+export function isConsultant(user) {
+    return Boolean(user?.is_consultant || hasRole(user, "consultant"));
+}

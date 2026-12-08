@@ -1,16 +1,20 @@
 import { Link } from "react-router";
-import { formatDate, formatOffersCount } from "../constants/orderStatus";
+import { formatOffersCount, formatOrderSchedule } from "../constants/orderStatus";
 import { OrderStatusBadge } from "./OrderStatusBadge";
 
 export function OrderListItem({ order }) {
     const offersCount = Number(order.offers_count) || 0;
     const hasOffersToChoose = order.status === "AWAITING_OFFERS" && offersCount > 0;
-    const offersText = hasOffersToChoose
-        ? `${formatOffersCount(offersCount)} do wyboru`
-        : formatOffersCount(offersCount);
+    const needsConfirmation = order.status === "AWAITING_ACCEPTANCE";
+    const highlightFooter = hasOffersToChoose || needsConfirmation;
+    const footerText = needsConfirmation
+        ? "Potwierdź wykonanie pracy"
+        : hasOffersToChoose
+          ? `${formatOffersCount(offersCount)} do wyboru`
+          : formatOffersCount(offersCount);
 
     return (
-        <article className="order-item">
+        <article className={`order-item ${needsConfirmation ? "order-item--action" : ""}`}>
             <div className="order-item__head">
                 <h2 className="order-item__title">{order.category_name}</h2>
                 <OrderStatusBadge status={order.status} />
@@ -21,7 +25,7 @@ export function OrderListItem({ order }) {
             <dl className="order-item__meta">
                 <div>
                     <dt>Termin</dt>
-                    <dd>{formatDate(order.requested_date)}</dd>
+                    <dd>{formatOrderSchedule(order)}</dd>
                 </div>
                 <div>
                     <dt>Miasto</dt>
@@ -37,12 +41,15 @@ export function OrderListItem({ order }) {
 
             <div className="order-item__footer">
                 <p
-                    className={`order-item__offers ${hasOffersToChoose ? "order-item__offers--ready" : ""}`}
+                    className={`order-item__offers ${highlightFooter ? "order-item__offers--ready" : ""}`}
                 >
-                    {offersText}
+                    {footerText}
                 </p>
 
-                <Link to={`/orders/${order.id}`} className="btn btn--secondary">
+                <Link
+                    to={`/orders/${order.id}`}
+                    className={`btn ${needsConfirmation ? "btn--primary" : "btn--secondary"}`}
+                >
                     Zobacz szczegóły
                 </Link>
             </div>

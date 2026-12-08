@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { formatDate } from "../../../shared/utils/format";
+import { formatOrderSchedule } from "../../orders/constants/orderStatus";
 import { OfferForm } from "./OfferForm";
 
 export function OpenOrderCard({ order, onOfferSubmitted }) {
@@ -20,7 +21,7 @@ export function OpenOrderCard({ order, onOfferSubmitted }) {
             <dl className="offers-card__meta">
                 <div>
                     <dt>Termin</dt>
-                    <dd>{formatDate(order.requested_date)}</dd>
+                    <dd>{formatOrderSchedule(order)}</dd>
                 </div>
                 <div>
                     <dt>Dodano</dt>

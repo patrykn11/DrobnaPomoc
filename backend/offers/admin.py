@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Offer, Visit
+from .models import Offer, Review, Visit
 
 
 class VisitInline(admin.TabularInline):
@@ -41,3 +41,12 @@ class VisitAdmin(admin.ModelAdmin):
     list_select_related = ("offer",)
     raw_id_fields = ("offer",)
     readonly_fields = ("code", "created_at")
+
+
+@admin.register(Review)
+class ReviewAdmin(admin.ModelAdmin):
+    list_display = ("id", "visit", "rating", "created_at")
+    list_filter = ("rating",)
+    list_select_related = ("visit",)
+    raw_id_fields = ("visit",)
+    readonly_fields = ("created_at",)

@@ -1,3 +1,5 @@
+import { formatDate } from "../../../shared/utils/format";
+
 export { formatDate, formatPrice, formatPriceRange } from "../../../shared/utils/format";
 
 export const ORDER_STATUS_LABELS = {
@@ -27,6 +29,44 @@ export const PAYMENT_METHOD_LABELS = {
     CASH: "Gotówka",
     ONLINE: "Płatność online"
 };
+
+export const TIME_OF_DAY_OPTIONS = [
+    { value: "", label: "Dowolna pora dnia" },
+    { value: "MORNING", label: "Rano (8:00–12:00)" },
+    { value: "AFTERNOON", label: "Popołudnie (12:00–17:00)" },
+    { value: "EVENING", label: "Wieczór (17:00–21:00)" }
+];
+
+export const TIME_OF_DAY_LABELS = {
+    MORNING: "Rano (8:00–12:00)",
+    AFTERNOON: "Popołudnie (12:00–17:00)",
+    EVENING: "Wieczór (17:00–21:00)"
+};
+
+export function formatOrderSchedule({
+    requested_date: requestedDate,
+    is_flexible_date: isFlexibleDate,
+    preferred_time_of_day: preferredTimeOfDay
+}) {
+    let datePart = "";
+    if (requestedDate) {
+        datePart = formatDate(requestedDate);
+        if (isFlexibleDate) {
+            datePart = `${datePart} (termin elastyczny)`;
+        }
+    } else if (isFlexibleDate) {
+        datePart = "Termin elastyczny";
+    }
+
+    const timePart = preferredTimeOfDay
+        ? TIME_OF_DAY_LABELS[preferredTimeOfDay] || preferredTimeOfDay
+        : "";
+
+    if (datePart && timePart) {
+        return `${datePart}, ${timePart}`;
+    }
+    return datePart || timePart || "—";
+}
 
 export function getOrderStatusLabel(status) {
     return ORDER_STATUS_LABELS[status] || status;

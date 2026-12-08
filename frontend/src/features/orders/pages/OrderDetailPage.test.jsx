@@ -67,12 +67,13 @@ const SAMPLE_OFFERS = [
     }
 ];
 
-function renderPage(user = AUTHOR_USER, orderId = "10") {
+function renderPage(user = AUTHOR_USER, orderId = "10", initialEntry = `/orders/${orderId}`) {
     return render(
         <AuthContext.Provider value={{ user, isAuthenticated: true, isLoading: false }}>
-            <MemoryRouter initialEntries={[`/orders/${orderId}`]}>
+            <MemoryRouter initialEntries={[initialEntry]}>
                 <Routes>
                     <Route path="/orders/:id" element={<OrderDetailPage />} />
+                    <Route path="/consultant/phone-orders/:id" element={<OrderDetailPage />} />
                 </Routes>
             </MemoryRouter>
         </AuthContext.Provider>
@@ -217,5 +218,139 @@ describe("OrderDetailPage", () => {
         ).not.toBeInTheDocument();
         expect(api.get).toHaveBeenCalledTimes(1);
         expect(api.get).toHaveBeenCalledWith("/orders/10/");
+    });
+    it("pozwala konsultantowi wrócić do listy zleceń telefonicznych", async () => {
+        const consultant = {
+            id: 3,
+            username: "konsultant",
+            roles: ["client", "consultant"]
+        };
+        api.get.mockResolvedValueOnce({
+            data: {
+                ...BASE_ORDER,
+                channel: "PHONE",
+                created_by: 1
+            }
+        });
+
+        renderPage(consultant, "10", "/consultant/phone-orders/10");
+
+        const backLink = await screen.findByRole("link", {
+            name: /Wróć do zleceń telefonicznych/i
+        });
+
+        expect(backLink).toHaveAttribute("href", "/consultant/phone-orders");
+        expect(api.get).toHaveBeenCalledTimes(1);
+    });
+
+    it("po bezpośrednim otwarciu zlecenia telefonicznego konsultant wraca do listy telefonicznej", async () => {
+        const consultant = {
+            id: 3,
+            username: "konsultant",
+            roles: ["client", "consultant"]
+        };
+        api.get.mockResolvedValue({
+            data: {
+                ...BASE_ORDER,
+                channel: "PHONE",
+                created_by: 1
+            }
+        });
+
+        renderPage(consultant);
+
+        const backLink = await screen.findByRole("link", {
+            name: /Wróć do zleceń telefonicznych/i
+        });
+
+        expect(backLink).toHaveAttribute("href", "/consultant/phone-orders");
+    });
+
+    it("klient nadal wraca do swoich zleceń", async () => {
+        api.get
+            .mockResolvedValueOnce({ data: BASE_ORDER })
+            .mockResolvedValueOnce({ data: SAMPLE_OFFERS });
+
+        renderPage();
+
+        const backLink = await screen.findByRole("link", {
+            name: /Wróć do moich zleceń/i
+        });
+
+        expect(backLink).toHaveAttribute("href", "/orders");
+    });
+
+
+    it.each([
+        ["IN_PROGRESS", /jest na miejscu — wizyta trwa/i, "Zobacz wizytę"],
+        ["AWAITING_ACCEPTANCE", /Potwierdź wykonanie pracy/i, "Potwierdź wykonanie pracy"],
+        ["UNDER_CLARIFICATION", /do wyjaśnienia/i, "Zobacz wizytę"],
+        ["COMPLAINT", /Zgłoszono reklamację/i, "Zobacz wizytę"]
+    ])("pokazuje baner dopasowany do statusu %s", async (status, message, cta) => {
+        api.get
+            .mockResolvedValueOnce({
+                data: {
+                    ...BASE_ORDER,
+                    status,
+                    contractor: 2,
+                    contractor_name: "Adam Nowak"
+                }
+            })
+            .mockResolvedValueOnce({
+                data: [{ ...SAMPLE_OFFERS[0], status: "ACCEPTED", visit_id: 99 }]
+            });
+
+        renderPage();
+
+        const banner = await screen.findByRole("status", { name: "Status wizyty" });
+        expect(banner).toHaveTextContent(message);
+        expect(screen.getByRole("link", { name: cta })).toHaveAttribute("href", "/visits/99");
+    });
+
+    it("pozwala zleceniodawcy ocenić wykonawcę po zakończeniu zlecenia", async () => {
+        api.get
+            .mockResolvedValueOnce({
+                data: {
+                    ...BASE_ORDER,
+                    status: "COMPLETED",
+                    contractor: 2,
+                    contractor_name: "Adam Nowak",
+                    review: null
+                }
+            })
+            .mockResolvedValueOnce({
+                data: [{ ...SAMPLE_OFFERS[0], status: "ACCEPTED", visit_id: 99 }]
+            });
+        api.post.mockResolvedValueOnce({
+            data: {
+                id: 99,
+                review: { id: 1, rating: 5, comment: "Świetna robota!", created_at: "2026-12-10" }
+            }
+        });
+
+        renderPage();
+
+        expect(
+            await screen.findByRole("heading", { name: "Oceń wykonawcę: Adam Nowak" })
+        ).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole("button", { name: "Wyślij ocenę" }));
+        expect(screen.getByRole("alert")).toHaveTextContent("Wybierz ocenę od 1 do 5.");
+        expect(api.post).not.toHaveBeenCalled();
+
+        fireEvent.click(screen.getByLabelText("5 – Świetnie"));
+        fireEvent.change(screen.getByLabelText(/^Komentarz/), {
+            target: { value: "Świetna robota!" }
+        });
+        fireEvent.click(screen.getByRole("button", { name: "Wyślij ocenę" }));
+
+        await waitFor(() =>
+            expect(api.post).toHaveBeenCalledWith("/visits/99/review/", {
+                rating: 5,
+                comment: "Świetna robota!"
+            })
+        );
+        expect(await screen.findByText("5/5")).toBeInTheDocument();
+        expect(screen.getByText("Świetna robota!")).toBeInTheDocument();
     });
 });

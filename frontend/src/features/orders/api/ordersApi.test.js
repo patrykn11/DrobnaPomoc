@@ -46,6 +46,33 @@ describe("OrdersApi", () => {
         expect(result).toEqual(order);
     });
 
+    it("pobiera wszystkie zlecenia telefoniczne dla konsultanta", async () => {
+        const orders = [{ id: 12, channel: "PHONE", quoted_price: "120.00" }];
+        api.get.mockResolvedValueOnce({ data: orders });
+
+        const result = await OrdersApi.getPhoneOrders();
+
+        expect(api.get).toHaveBeenCalledWith("/orders/phone/");
+        expect(result).toEqual(orders);
+    });
+
+    it("tworzy zlecenie telefoniczne", async () => {
+        const payload = {
+            category: 1,
+            description: "Cieknący kran",
+            recipient_name: "Jan Kowalski",
+            recipient_phone: "500600700",
+            recipient_consent: true,
+            quoted_price: "120.00"
+        };
+        api.post.mockResolvedValueOnce({ data: { id: 12, channel: "PHONE" } });
+
+        const result = await OrdersApi.createPhoneOrder(payload);
+
+        expect(api.post).toHaveBeenCalledWith("/orders/phone/", payload);
+        expect(result).toMatchObject({ id: 12, channel: "PHONE" });
+    });
+
     it("wysyła nowe zlecenie jako JSON bez zdjęcia", async () => {
         const payload = { category: 1, description: "Cieknący kran" };
         api.post.mockResolvedValueOnce({ data: { id: 10, ...payload } });
