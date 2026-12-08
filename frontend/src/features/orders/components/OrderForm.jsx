@@ -1,6 +1,7 @@
 import { FormField } from "../../../shared/components/FormField";
 import { todayIso } from "../../../shared/utils/date";
 import { formatPriceRange } from "../../../shared/utils/format";
+import { TIME_OF_DAY_OPTIONS } from "../constants/orderStatus";
 import { formatPostalCode } from "../orderForm";
 
 export function OrderForm({ values, errors, categories, onChange, onSubmit }) {
@@ -156,12 +157,42 @@ export function OrderForm({ values, errors, categories, onChange, onSubmit }) {
             <fieldset className="order-form__section">
                 <legend>Kiedy i gdzie?</legend>
 
-                <FormField
-                    label="Termin"
-                    type="date"
-                    min={todayIso()}
-                    {...fieldProps("requested_date")}
-                />
+                <label className="order-form__consent">
+                    <input
+                        id="order-is_flexible_date"
+                        type="checkbox"
+                        checked={values.is_flexible_date}
+                        onChange={(event) => onChange("is_flexible_date", event.target.checked)}
+                    />
+                    Termin elastyczny (wykonawca może zaproponować inny dzień)
+                </label>
+
+                <div className="order-form__row">
+                    <FormField
+                        label="Termin"
+                        type="date"
+                        min={todayIso()}
+                        optional={values.is_flexible_date}
+                        hint={
+                            values.is_flexible_date
+                                ? "Możesz zostawić puste albo podać orientacyjną datę."
+                                : undefined
+                        }
+                        {...fieldProps("requested_date")}
+                    />
+                    <FormField
+                        as="select"
+                        label="Pora dnia"
+                        optional
+                        {...fieldProps("preferred_time_of_day")}
+                    >
+                        {TIME_OF_DAY_OPTIONS.map((option) => (
+                            <option key={option.value} value={option.value}>
+                                {option.label}
+                            </option>
+                        ))}
+                    </FormField>
+                </div>
 
                 <p className="order-form__note">
                     Pełny adres zobaczy tylko wykonawca, którego wybierzesz. Pozostali widzą samo

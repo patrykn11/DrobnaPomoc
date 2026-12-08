@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { formatDate, formatPrice } from "../../../shared/utils/format";
 import "../../orders/components/OrderStatusBadge.css";
-import { getOfferStatusLabel } from "../../orders/constants/orderStatus";
+import { formatOrderSchedule, getOfferStatusLabel } from "../../orders/constants/orderStatus";
 
 const STATUS_VARIANTS = {
     SUBMITTED: "waiting",
@@ -47,7 +47,13 @@ export function MyOfferCard({ offer, onWithdraw }) {
                 </div>
                 <div>
                     <dt>Termin zleceniodawcy</dt>
-                    <dd>{formatDate(offer.order_requested_date)}</dd>
+                    <dd>
+                        {formatOrderSchedule({
+                            requested_date: offer.order_requested_date,
+                            is_flexible_date: offer.order_is_flexible_date,
+                            preferred_time_of_day: offer.order_preferred_time_of_day
+                        })}
+                    </dd>
                 </div>
             </dl>
 
