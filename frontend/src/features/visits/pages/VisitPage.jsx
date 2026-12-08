@@ -5,6 +5,7 @@ import "../../../shared/components/Form.css";
 import { formatDate, formatPrice } from "../../../shared/utils/format";
 import { useAuth } from "../../auth/useAuth";
 import OffersApi from "../../offers/api/offersApi";
+import { ContractorVisitActions } from "../components/ContractorVisitActions";
 import "./VisitPage.css";
 
 const VISIT_STATUS_LABELS = {
@@ -21,7 +22,9 @@ function formatAddress(visit) {
     return `${visit.street} ${number}, ${visit.postal_code} ${visit.city}`;
 }
 
-const CLOSED_VISIT_MESSAGES = {
+// Po rozpoczęciu wizyty kod nie jest już potrzebny, więc zamiast niego pokazujemy stan
+const VISIT_STATE_MESSAGES = {
+    IN_PROGRESS: "Wizyta trwa. Kod został już porównany przy drzwiach.",
     CANCELLED: "Ta wizyta została anulowana. Kod jest już nieaktualny.",
     COMPLETED: "Ta wizyta została zakończona. Kod nie jest już potrzebny."
 };
@@ -74,11 +77,11 @@ export function VisitPage() {
     const backLink = getBackLink(visit, isContractor);
 
     function renderCode() {
-        const closedMessage = CLOSED_VISIT_MESSAGES[visit.status];
-        if (closedMessage) {
+        const stateMessage = VISIT_STATE_MESSAGES[visit.status];
+        if (stateMessage) {
             return (
                 <div className="visit-closed" role="status">
-                    {closedMessage}
+                    {stateMessage}
                 </div>
             );
         }
@@ -127,6 +130,15 @@ export function VisitPage() {
         return (
             <>
                 {renderCode()}
+
+                {isContractor && (
+                    <ContractorVisitActions
+                        visit={visit}
+                        onUpdated={(updated) =>
+                            setResult((current) => ({ ...current, visit: updated }))
+                        }
+                    />
+                )}
 
                 <dl className="visit-details">
                     <div>

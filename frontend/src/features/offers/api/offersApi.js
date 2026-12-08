@@ -24,6 +24,16 @@ const OffersApi = {
     getVisit: async (visitId) => {
         const response = await api.get(`/visits/${visitId}/`);
         return response.data;
+    },
+
+    startVisit: async (visitId) => {
+        const response = await api.post(`/visits/${visitId}/start/`);
+        return response.data;
+    },
+
+    finishVisit: async (visitId) => {
+        const response = await api.post(`/visits/${visitId}/finish/`);
+        return response.data;
     }
 };
 

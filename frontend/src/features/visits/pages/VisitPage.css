@@ -39,6 +39,35 @@
     font-variant-numeric: tabular-nums;
 }
 
+.visit-actions {
+    display: grid;
+    gap: 16px;
+    justify-items: start;
+    padding: 24px 28px;
+    background: var(--color-surface);
+    border: 2px solid var(--color-primary);
+    border-radius: 12px;
+}
+
+.visit-actions p {
+    margin: 0;
+}
+
+.visit-actions__check {
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.visit-actions__check input {
+    width: 22px;
+    height: 22px;
+    margin: 2px 0 0;
+    flex-shrink: 0;
+}
+
 .visit-closed {
     padding: 20px 24px;
     font-weight: 600;

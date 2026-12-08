@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import api from "../../../shared/api/api";
@@ -6,7 +6,8 @@ import { VisitPage } from "./VisitPage";
 
 vi.mock("../../../shared/api/api", () => ({
     default: {
-        get: vi.fn()
+        get: vi.fn(),
+        post: vi.fn()
     }
 }));
 
@@ -69,6 +70,27 @@ describe("VisitPage", () => {
             "href",
             "/orders/5"
         );
+    });
+
+    it("pozwala wykonawcy rozpocząć wizytę po porównaniu kodu i ją zakończyć", async () => {
+        api.get.mockResolvedValueOnce({ data: VISIT });
+        api.post
+            .mockResolvedValueOnce({ data: { ...VISIT, status: "IN_PROGRESS" } })
+            .mockResolvedValueOnce({ data: { ...VISIT, status: "COMPLETED" } });
+        renderPage();
+
+        const start = await screen.findByRole("button", { name: "Rozpocznij wizytę" });
+        expect(start).toBeDisabled();
+        fireEvent.click(screen.getByLabelText(/Kod został porównany/));
+        fireEvent.click(start);
+
+        fireEvent.click(await screen.findByRole("button", { name: "Zakończ pracę" }));
+        expect(await screen.findByText(/wizyta została zakończona/)).toBeInTheDocument();
+        expect(api.post.mock.calls.map(([url]) => url)).toEqual([
+            "/visits/7/start/",
+            "/visits/7/finish/"
+        ]);
+        expect(screen.queryByRole("button", { name: "Zakończ pracę" })).toBeNull();
     });
 
     it("pokazuje komunikat, gdy wizyta nie istnieje lub jest cudza", async () => {
