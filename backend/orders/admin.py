@@ -43,7 +43,14 @@ class OrderAdmin(admin.ModelAdmin):
         "requested_date",
         "created_at",
     )
-    list_filter = ("status", "channel", "category", "payment_method")
+    list_filter = (
+        "status",
+        "channel",
+        "category",
+        "payment_method",
+        "is_flexible_date",
+        "preferred_time_of_day",
+    )
     list_select_related = ("category", "created_by", "contractor")
     search_fields = ("description", "city", "street", "recipient_name")
     raw_id_fields = ("created_by", "contractor")

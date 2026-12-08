@@ -19,11 +19,13 @@ def create_order(
     user,
     category,
     description,
-    requested_date,
     street,
     building_number,
     postal_code,
     city,
+    requested_date=None,
+    is_flexible_date=False,
+    preferred_time_of_day="",
     apartment_number="",
     photo=None,
     recipient_name="",
@@ -38,7 +40,9 @@ def create_order(
     if not category.is_active:
         errors["category"] = "Wybrana kategoria usług jest nieaktywna."
 
-    if requested_date < timezone.localdate():
+    if not is_flexible_date and requested_date is None:
+        errors["requested_date"] = "Wybierz termin lub zaznacz termin elastyczny."
+    elif requested_date is not None and requested_date < timezone.localdate():
         errors["requested_date"] = "Termin nie może być w przeszłości."
 
     if recipient_name:
@@ -67,6 +71,8 @@ def create_order(
         category=category,
         description=description,
         requested_date=requested_date,
+        is_flexible_date=is_flexible_date,
+        preferred_time_of_day=preferred_time_of_day,
         street=street,
         building_number=building_number,
         apartment_number=apartment_number,

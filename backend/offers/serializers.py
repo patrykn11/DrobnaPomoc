@@ -3,7 +3,7 @@ from rest_framework import serializers
 
 from orders.models import Order
 
-from .models import Offer, Visit
+from .models import Offer, Review, Visit
 
 
 class OpenOrderSerializer(serializers.ModelSerializer):
@@ -24,6 +24,8 @@ class OpenOrderSerializer(serializers.ModelSerializer):
             "city",
             "description",
             "requested_date",
+            "is_flexible_date",
+            "preferred_time_of_day",
             "created_at",
         ]
         read_only_fields = fields
@@ -78,12 +80,20 @@ class MyOfferSerializer(OfferSerializer):
     order_requested_date = serializers.DateField(
         source="order.requested_date", read_only=True
     )
+    order_is_flexible_date = serializers.BooleanField(
+        source="order.is_flexible_date", read_only=True
+    )
+    order_preferred_time_of_day = serializers.CharField(
+        source="order.preferred_time_of_day", read_only=True
+    )
 
     class Meta(OfferSerializer.Meta):
         fields = OfferSerializer.Meta.fields + [
             "order_city",
             "order_category_name",
             "order_requested_date",
+            "order_is_flexible_date",
+            "order_preferred_time_of_day",
         ]
         read_only_fields = fields
 
@@ -96,6 +106,20 @@ class ConfirmVisitSerializer(serializers.Serializer):
     step = serializers.ChoiceField(choices=["P1", "P2"])
     # required=True: brak odpowiedzi nie może zostać potraktowany jak "tak" ani "nie"
     answer = serializers.BooleanField(required=True)
+
+
+class ReviewSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Review
+        fields = ["id", "rating", "comment", "created_at"]
+        read_only_fields = fields
+
+
+class ReviewCreateSerializer(serializers.Serializer):
+    rating = serializers.IntegerField(min_value=1, max_value=5)
+    comment = serializers.CharField(
+        required=False, allow_blank=True, default="", max_length=1000
+    )
 
 
 class VisitSerializer(serializers.ModelSerializer):
@@ -130,6 +154,7 @@ class VisitSerializer(serializers.ModelSerializer):
     recipient_phone = serializers.CharField(
         source="offer.order.recipient_phone", read_only=True
     )
+    review = serializers.SerializerMethodField()
 
     class Meta:
         model = Visit
@@ -157,8 +182,16 @@ class VisitSerializer(serializers.ModelSerializer):
             "city",
             "recipient_name",
             "recipient_phone",
+            "review",
         ]
         read_only_fields = fields
 
     def get_contractor_name(self, visit):
         return visit.offer.contractor.get_full_name()
+
+    def get_review(self, visit):
+        try:
+            review = visit.review
+        except Review.DoesNotExist:
+            return None
+        return ReviewSerializer(review).data

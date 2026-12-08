@@ -6,7 +6,7 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 
 from orders.models import Order
 
-from .models import Offer, Visit
+from .models import Offer, Review, Visit
 
 
 @transaction.atomic
@@ -201,3 +201,33 @@ def confirm_visit(*, visit_id, user, step, answer):
 
     order.save(update_fields=["status", "updated_at"])
     return visit
+
+
+@transaction.atomic
+def review_visit(*, visit_id, user, rating, comment=""):
+    """Ocena wykonawcy (1-5) i opcjonalny komentarz po potwierdzeniu P2 = Tak (WU-12)."""
+    order, visit = _lock_visit_and_order(visit_id, user)
+    if order.created_by_id != user.id:
+        raise PermissionDenied("Ocenę może wystawić tylko zleceniodawca.")
+    if (
+        visit.status != Visit.Status.COMPLETED
+        or visit.p2_answer is not True
+        or order.status != Order.Status.COMPLETED
+    ):
+        raise ValidationError(
+            "Wykonawcę można ocenić dopiero po potwierdzeniu zakończenia pracy."
+        )
+
+    try:
+        with transaction.atomic():
+            Review.objects.create(
+                visit=visit,
+                rating=rating,
+                comment=comment.strip(),
+            )
+    except IntegrityError as error:
+        raise ValidationError("Ocena do tej wizyty została już wystawiona.") from error
+
+    return Visit.objects.select_related(
+        "offer__order__category", "offer__contractor", "review"
+    ).get(pk=visit.pk)
