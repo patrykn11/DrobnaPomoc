@@ -78,12 +78,15 @@ class MyOfferSerializer(OfferSerializer):
     order_requested_date = serializers.DateField(
         source="order.requested_date", read_only=True
     )
+    # Wykonawca widzi etap zlecenia, np. reklamację po zakończonej wizycie
+    order_status = serializers.CharField(source="order.status", read_only=True)
 
     class Meta(OfferSerializer.Meta):
         fields = OfferSerializer.Meta.fields + [
             "order_city",
             "order_category_name",
             "order_requested_date",
+            "order_status",
         ]
         read_only_fields = fields
 
@@ -105,6 +108,7 @@ class VisitSerializer(serializers.ModelSerializer):
     """
 
     order = serializers.IntegerField(source="offer.order_id", read_only=True)
+    order_status = serializers.CharField(source="offer.order.status", read_only=True)
     category_name = serializers.CharField(
         source="offer.order.category.name", read_only=True
     )
@@ -137,6 +141,7 @@ class VisitSerializer(serializers.ModelSerializer):
             "id",
             "offer",
             "order",
+            "order_status",
             "category_name",
             "price",
             "contractor",
