@@ -99,19 +99,16 @@ class OrderDetailView(RetrieveAPIView):
         # Cudze zlecenie zwraca 404, żeby nie ujawniać jego istnienia ani adresu
         user = self.request.user
         if user.has_role(Role.Code.CONSULTANT):
-            visible_orders = (
-                Q(created_by=user)
-                | Q(channel=Order.Channel.PHONE)
-            )
+            visible_orders = Q(created_by=user) | Q(channel=Order.Channel.PHONE)
         else:
             visible_orders = Q(
                 created_by=user,
                 channel=Order.Channel.WEB,
             )
 
-        return Order.objects.filter(
-            visible_orders | Q(contractor=user)
-        ).select_related("category", "contractor")
+        return Order.objects.filter(visible_orders | Q(contractor=user)).select_related(
+            "category", "contractor"
+        )
 
 
 class CancelOrderView(APIView):
