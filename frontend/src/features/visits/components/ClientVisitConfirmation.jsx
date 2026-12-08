@@ -1,11 +1,16 @@
 import { useState } from "react";
-import { getErrorMessage } from "../../../shared/api/errors";
+import { getErrorMessage, getFieldErrors } from "../../../shared/api/errors";
+import { FormField } from "../../../shared/components/FormField";
 import OffersApi from "../../offers/api/offersApi";
 
 const QUESTIONS = {
     P1: "Czy praca została wykonana?",
     P2: "Czy praca została wykonana prawidłowo i nie wymaga poprawek?"
 };
+
+function mediaPath(url) {
+    return new URL(url, window.location.origin).pathname;
+}
 
 // Wynik zgodnie z SC-04: "Nie" na P1 - wyjaśnienie, "Nie" na P2 - reklamacja
 function getOutcome(visit) {
@@ -24,6 +29,10 @@ function getOutcome(visit) {
 export function ClientVisitConfirmation({ visit, onUpdated }) {
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState("");
+    const [complaintOpen, setComplaintOpen] = useState(false);
+    const [description, setDescription] = useState("");
+    const [photo, setPhoto] = useState(null);
+    const [photoError, setPhotoError] = useState("");
 
     if (visit.status !== "COMPLETED") {
         return null;
@@ -34,22 +43,145 @@ export function ClientVisitConfirmation({ visit, onUpdated }) {
         return (
             <div className="visit-actions" role="status">
                 <p>{outcome}</p>
+                {visit.p2_answer === false && visit.complaint_description && (
+                    <p className="visit-complaint__saved">{visit.complaint_description}</p>
+                )}
+                {visit.p2_answer === false && visit.complaint_photo && (
+                    <div className="visit-complaint__preview">
+                        <img
+                            src={mediaPath(visit.complaint_photo)}
+                            alt="Zdjęcie dołączone do reklamacji"
+                        />
+                        <a
+                            href={mediaPath(visit.complaint_photo)}
+                            target="_blank"
+                            rel="noreferrer"
+                        >
+                            Otwórz zdjęcie w pełnym rozmiarze
+                        </a>
+                    </div>
+                )}
             </div>
         );
     }
 
     const step = visit.p1_answer === true ? "P2" : "P1";
 
-    async function answer(value) {
+    async function submitAnswer(value, complaintDetails) {
         setSaving(true);
         setError("");
+        setPhotoError("");
         try {
-            onUpdated(await OffersApi.confirmVisit(visit.id, step, value));
+            onUpdated(await OffersApi.confirmVisit(visit.id, step, value, complaintDetails));
         } catch (requestError) {
-            setError(getErrorMessage(requestError, "Nie udało się zapisać odpowiedzi."));
+            const fieldErrors = getFieldErrors(requestError);
+            if (fieldErrors.complaint_photo) {
+                setPhotoError("Nie udało się odczytać zdjęcia. Wybierz inny plik.");
+            } else {
+                setError(getErrorMessage(requestError, "Nie udało się zapisać odpowiedzi."));
+            }
         } finally {
             setSaving(false);
         }
+    }
+
+    function handleNoClick() {
+        if (step === "P2") {
+            setError("");
+            setPhotoError("");
+            setComplaintOpen(true);
+            return;
+        }
+        submitAnswer(false);
+    }
+
+    function handleComplaintSubmit(event) {
+        event.preventDefault();
+        submitAnswer(false, {
+            complaint_description: description.trim(),
+            complaint_photo: photo
+        });
+    }
+
+    if (step === "P2" && complaintOpen) {
+        return (
+            <form
+                className="visit-actions visit-complaint"
+                onSubmit={handleComplaintSubmit}
+                noValidate
+            >
+                {error && (
+                    <div className="form-alert" role="alert">
+                        {error}
+                    </div>
+                )}
+                <p className="visit-actions__question">Zgłoszenie reklamacji</p>
+                <p>Możesz opisać problem i dodać zdjęcie, żeby ułatwić konsultantowi ocenę.</p>
+
+                <FormField
+                    as="textarea"
+                    id="visit-complaint-description"
+                    label="Opis reklamacji"
+                    optional
+                    hint="Opisz krótko, co wymaga poprawy."
+                    value={description}
+                    disabled={saving}
+                    onChange={(event) => setDescription(event.target.value)}
+                />
+
+                {photo ? (
+                    <div className="visit-complaint__photo">
+                        <span>
+                            Wybrane zdjęcie: <strong>{photo.name}</strong>
+                        </span>
+                        <button
+                            type="button"
+                            className="btn btn--secondary"
+                            disabled={saving}
+                            onClick={() => {
+                                setPhoto(null);
+                                setPhotoError("");
+                            }}
+                        >
+                            Usuń zdjęcie
+                        </button>
+                        {photoError && <p className="form-field__error">{photoError}</p>}
+                    </div>
+                ) : (
+                    <FormField
+                        id="visit-complaint-photo"
+                        label="Zdjęcie"
+                        type="file"
+                        accept="image/*"
+                        optional
+                        error={photoError}
+                        disabled={saving}
+                        onChange={(event) => {
+                            setPhoto(event.target.files[0] || null);
+                            setPhotoError("");
+                        }}
+                    />
+                )}
+
+                <div className="form-actions">
+                    <button type="submit" className="btn btn--primary" disabled={saving}>
+                        {saving ? "Wysyłanie..." : "Zgłoś reklamację"}
+                    </button>
+                    <button
+                        type="button"
+                        className="btn btn--secondary"
+                        disabled={saving}
+                        onClick={() => {
+                            setComplaintOpen(false);
+                            setError("");
+                            setPhotoError("");
+                        }}
+                    >
+                        Wróć
+                    </button>
+                </div>
+            </form>
+        );
     }
 
     return (
@@ -68,7 +200,7 @@ export function ClientVisitConfirmation({ visit, onUpdated }) {
                     type="button"
                     className="btn btn--primary"
                     disabled={saving}
-                    onClick={() => answer(true)}
+                    onClick={() => submitAnswer(true)}
                 >
                     Tak
                 </button>
@@ -76,7 +208,7 @@ export function ClientVisitConfirmation({ visit, onUpdated }) {
                     type="button"
                     className="btn btn--secondary"
                     disabled={saving}
-                    onClick={() => answer(false)}
+                    onClick={handleNoClick}
                 >
                     Nie
                 </button>

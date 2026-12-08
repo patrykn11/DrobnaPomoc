@@ -135,6 +135,16 @@ class Visit(models.Model):
     p2_answered_at = models.DateTimeField(
         null=True, blank=True, default=None, verbose_name="Odpowiedź P2"
     )
+    complaint_description = models.TextField(
+        blank=True,
+        default="",
+        verbose_name="Opis reklamacji",
+    )
+    complaint_photo = models.ImageField(
+        upload_to="visits/complaints/%Y/%m/",
+        blank=True,
+        verbose_name="Zdjęcie do reklamacji",
+    )
     created_at = models.DateTimeField(auto_now_add=True, verbose_name="Utworzono")
 
     class Meta:

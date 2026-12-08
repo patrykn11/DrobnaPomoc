@@ -96,6 +96,10 @@ class ConfirmVisitSerializer(serializers.Serializer):
     step = serializers.ChoiceField(choices=["P1", "P2"])
     # required=True: brak odpowiedzi nie może zostać potraktowany jak "tak" ani "nie"
     answer = serializers.BooleanField(required=True)
+    complaint_description = serializers.CharField(
+        required=False, allow_blank=True, default=""
+    )
+    complaint_photo = serializers.ImageField(required=False, allow_null=True)
 
 
 class VisitSerializer(serializers.ModelSerializer):
@@ -150,6 +154,8 @@ class VisitSerializer(serializers.ModelSerializer):
             "p1_answered_at",
             "p2_answer",
             "p2_answered_at",
+            "complaint_description",
+            "complaint_photo",
             "street",
             "building_number",
             "apartment_number",

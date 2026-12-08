@@ -3,6 +3,7 @@ from django.shortcuts import get_object_or_404
 from rest_framework import status
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.generics import ListAPIView, RetrieveAPIView
+from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -132,6 +133,7 @@ class FinishVisitView(APIView):
 class ConfirmVisitView(APIView):
     # TODO: uprawnienia ról (zleceniodawca; konsultant przy zleceniu telefonicznym)
     permission_classes = [IsAuthenticated]
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
 
     def post(self, request, pk):
         serializer = ConfirmVisitSerializer(data=request.data)
@@ -140,7 +142,7 @@ class ConfirmVisitView(APIView):
         visit = services.confirm_visit(
             visit_id=pk, user=request.user, **serializer.validated_data
         )
-        return Response(VisitSerializer(visit).data)
+        return Response(VisitSerializer(visit, context={"request": request}).data)
 
 
 class VisitDetailView(RetrieveAPIView):

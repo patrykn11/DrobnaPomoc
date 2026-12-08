@@ -104,6 +104,42 @@
     flex-shrink: 0;
 }
 
+.visit-complaint {
+    justify-items: stretch;
+}
+
+.visit-complaint__photo {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 16px;
+    overflow-wrap: anywhere;
+}
+
+.visit-complaint__saved {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.visit-complaint__preview {
+    display: grid;
+    gap: 10px;
+    justify-items: start;
+}
+
+.visit-complaint__preview img {
+    max-width: 100%;
+    max-height: 360px;
+    border: 1px solid var(--color-border);
+    border-radius: 8px;
+    object-fit: contain;
+}
+
+.visit-complaint__preview a {
+    color: var(--color-primary-dark);
+    font-weight: 600;
+}
+
 .visit-closed {
     padding: 20px 24px;
     font-weight: 600;

@@ -94,12 +94,21 @@ describe("VisitPage", () => {
         expect(screen.queryByRole("button", { name: "Zakończ pracę" })).toBeNull();
     });
 
-    it("pyta zleceniodawcę o P1, potem o P2 i pokazuje zgłoszoną reklamację", async () => {
+    it("pyta zleceniodawcę o P1, potem o P2 i pozwala zgłosić reklamację z opisem i zdjęciem", async () => {
         const finished = { ...VISIT, contractor: 9, status: "COMPLETED", p1_answer: null };
+        const photo = new File(["img"], "usterka.png", { type: "image/png" });
         api.get.mockResolvedValueOnce({ data: finished });
         api.post
             .mockResolvedValueOnce({ data: { ...finished, p1_answer: true } })
-            .mockResolvedValueOnce({ data: { ...finished, p1_answer: true, p2_answer: false } });
+            .mockResolvedValueOnce({
+                data: {
+                    ...finished,
+                    p1_answer: true,
+                    p2_answer: false,
+                    complaint_description: "Kran nadal kapie.",
+                    complaint_photo: "http://backend:8000/media/visits/complaints/usterka.png"
+                }
+            });
         renderPage();
 
         expect(await screen.findByText("Czy praca została wykonana?")).toBeInTheDocument();
@@ -108,11 +117,35 @@ describe("VisitPage", () => {
         expect(await screen.findByText(/wykonana prawidłowo/)).toBeInTheDocument();
         fireEvent.click(screen.getByRole("button", { name: "Nie" }));
 
+        expect(screen.getByText("Zgłoszenie reklamacji")).toBeInTheDocument();
+        fireEvent.change(screen.getByLabelText(/^Opis reklamacji/), {
+            target: { value: "Kran nadal kapie." }
+        });
+        fireEvent.change(screen.getByLabelText(/^Zdjęcie/), {
+            target: { files: [photo] }
+        });
+        expect(screen.getByText("usterka.png")).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole("button", { name: "Zgłoś reklamację" }));
+
         expect(await screen.findByText(/Zgłosiliśmy reklamację/)).toBeInTheDocument();
-        expect(api.post.mock.calls).toEqual([
-            ["/visits/7/confirm/", { step: "P1", answer: true }],
-            ["/visits/7/confirm/", { step: "P2", answer: false }]
+        expect(screen.getByText("Kran nadal kapie.")).toBeInTheDocument();
+        expect(screen.getByAltText("Zdjęcie dołączone do reklamacji")).toHaveAttribute(
+            "src",
+            "/media/visits/complaints/usterka.png"
+        );
+        expect(api.post.mock.calls[0]).toEqual([
+            "/visits/7/confirm/",
+            { step: "P1", answer: true }
         ]);
+        const [url, payload, config] = api.post.mock.calls[1];
+        expect(url).toBe("/visits/7/confirm/");
+        expect(payload).toBeInstanceOf(FormData);
+        expect(payload.get("step")).toBe("P2");
+        expect(payload.get("answer")).toBe("false");
+        expect(payload.get("complaint_description")).toBe("Kran nadal kapie.");
+        expect(payload.get("complaint_photo").name).toBe("usterka.png");
+        expect(config.headers["Content-Type"]).toBe("multipart/form-data");
     });
 
     it("pokazuje błąd z serwera i nie zmienia stanu, gdy start wizyty się nie uda", async () => {
