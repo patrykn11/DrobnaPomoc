@@ -63,6 +63,7 @@ export function AppLayout({ children }) {
             : [{ icon: "user", label: "Zostań wykonawcą", to: "/verification" }]),
         ...(isConsultant(user)
             ? [
+                  { icon: "list", label: "Wszystkie zlecenia", to: "/consultant/orders" },
                   { icon: "phone", label: "Zlecenia telefoniczne", to: "/consultant/phone-orders" },
                   { icon: "list", label: "Weryfikacja zgłoszeń", to: "/consultant/verification" }
               ]

@@ -1,0 +1,10 @@
+.consultant-orders { display: grid; gap: 20px; }
+.consultant-contacts { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 20px; }
+.consultant-contacts a { font-size: 1.25rem; font-weight: 700; }
+.consultant-facts { margin: 0; }
+.consultant-facts > div { display: grid; grid-template-columns: minmax(140px, 1fr) 2fr; gap: 16px; padding: 10px 0; border-bottom: 1px solid #e5e7eb; }
+.consultant-facts dt { color: #64748b; }
+.consultant-facts dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.consultant-offer + .consultant-offer { margin-top: 24px; border-top: 2px solid #e5e7eb; }
+.consultant-visit { margin-top: 16px; padding: 16px; background: #f8fafc; border-radius: 12px; }
+@media (max-width: 600px) { .consultant-facts > div { grid-template-columns: 1fr; gap: 4px; } }

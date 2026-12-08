@@ -13,6 +13,7 @@ from offers.models import Offer, Visit
 from . import services
 from .models import Order, ServiceCategory
 from .serializers import (
+    ConsultantOrderSerializer,
     OrderCreateSerializer,
     OrderDetailSerializer,
     OrderListSerializer,
@@ -143,3 +144,37 @@ class CancelOrderView(APIView):
     def post(self, request, pk):
         order = services.cancel_order(order_id=pk, user=request.user)
         return Response(OrderDetailSerializer(order, context={"request": request}).data)
+
+
+class ConsultantOrderListView(ListAPIView):
+    permission_classes = [IsConsultant]
+    serializer_class = OrderListSerializer
+
+    def get_queryset(self):
+        from rest_framework.exceptions import ValidationError
+
+        orders = Order.objects.select_related("category").annotate(
+            offers_count=Count(
+                "offers", filter=~Q(offers__status=Offer.Status.WITHDRAWN)
+            )
+        )
+        group = self.request.query_params.get("group", "all")
+        if group == "active":
+            return orders.exclude(
+                status__in=[Order.Status.COMPLETED, Order.Status.CANCELLED]
+            )
+        if group == "completed":
+            return orders.filter(status=Order.Status.COMPLETED)
+        if group == "cancelled":
+            return orders.filter(status=Order.Status.CANCELLED)
+        if group != "all":
+            raise ValidationError({"group": "Nieprawidłowy filtr zleceń."})
+        return orders
+
+
+class ConsultantOrderDetailView(RetrieveAPIView):
+    permission_classes = [IsConsultant]
+    serializer_class = ConsultantOrderSerializer
+    queryset = Order.objects.select_related(
+        "category", "created_by", "contractor"
+    ).prefetch_related("offers__contractor", "offers__visits")
