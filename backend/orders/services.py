@@ -3,6 +3,7 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied, ValidationError
 
+from accounts.models import Role
 from offers.models import Offer
 
 from .models import Order
@@ -29,8 +30,13 @@ def create_order(
     recipient_name="",
     recipient_phone="",
     recipient_consent=False,
+    channel=Order.Channel.WEB,
+    quoted_price=None,
 ):
-    # TODO: uprawnienia ról (zleceniodawca / konsultant dla kanału PHONE)
+    is_phone_order = channel == Order.Channel.PHONE
+    if is_phone_order and not user.has_role(Role.Code.CONSULTANT):
+        raise PermissionDenied("Zlecenie telefoniczne może utworzyć tylko konsultant.")
+
     recipient_name = recipient_name.strip()
     recipient_phone = recipient_phone.strip()
 
@@ -59,6 +65,16 @@ def create_order(
                 "Zgoda odbiorcy jest wymagana przy zleceniu dla bliskiej osoby."
             )
 
+    if is_phone_order:
+        if not recipient_name:
+            errors["recipient_name"] = "Podaj imię i nazwisko osoby dzwoniącej."
+        if not recipient_phone:
+            errors["recipient_phone"] = "Podaj numer telefonu osoby dzwoniącej."
+        if not recipient_consent:
+            errors["recipient_consent"] = "Potwierdź ustną zgodę osoby dzwoniącej."
+        if quoted_price is None or quoted_price <= 0:
+            errors["quoted_price"] = "Podaj ustaloną cenę większą od zera."
+
     if errors:
         raise ValidationError(errors)
 
@@ -73,11 +89,16 @@ def create_order(
         postal_code=postal_code,
         city=city,
         photo=photo if photo is not None else "",
-        channel=Order.Channel.WEB,
+        channel=channel,
+        quoted_price=quoted_price if is_phone_order else None,
         recipient_name=recipient_name,
         recipient_phone=recipient_phone,
         recipient_consent=recipient_consent,
-        status=Order.Status.AWAITING_OFFERS,
+        status=(
+            Order.Status.AWAITING_CONTRACTOR
+            if is_phone_order
+            else Order.Status.AWAITING_OFFERS
+        ),
     )
 
 
@@ -93,6 +114,9 @@ def cancel_order(*, order_id, user):
 
     if order.created_by_id != user.id:
         raise PermissionDenied("Zlecenie może anulować tylko jego autor.")
+
+    if order.channel == Order.Channel.PHONE and not user.has_role(Role.Code.CONSULTANT):
+        raise PermissionDenied("Zlecenie telefoniczne może anulować tylko konsultant.")
 
     if order.status not in CANCELLABLE_ORDER_STATUSES:
         raise ValidationError("Zlecenie można anulować tylko przed wyborem wykonawcy.")
