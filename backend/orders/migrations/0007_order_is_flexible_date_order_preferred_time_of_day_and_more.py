@@ -7,7 +7,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("orders", "0004_remove_order_order_recipient_consent_required_and_more"),
+        ("orders", "0006_alter_order_quoted_price"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 

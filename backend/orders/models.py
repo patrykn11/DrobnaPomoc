@@ -155,6 +155,14 @@ class Order(models.Model):
         default=False,
         verbose_name="Zgoda odbiorcy",
     )
+    quoted_price = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(Decimal("0.01"))],
+        verbose_name="Cena ustalona telefonicznie (zł)",
+    )
     payment_method = models.CharField(
         max_length=10,
         choices=PaymentMethod.choices,

@@ -6,6 +6,8 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from accounts.models import Role
+from accounts.permissions import IsConsultant
 from offers.models import Offer
 
 from . import services
@@ -14,6 +16,7 @@ from .serializers import (
     OrderCreateSerializer,
     OrderDetailSerializer,
     OrderListSerializer,
+    PhoneOrderCreateSerializer,
     ServiceCategorySerializer,
 )
 
@@ -33,7 +36,10 @@ class OrderListCreateView(APIView):
 
     def get(self, request):
         orders = (
-            Order.objects.filter(created_by=request.user)
+            Order.objects.filter(
+                created_by=request.user,
+                channel=Order.Channel.WEB,
+            )
             .select_related("category")
             .annotate(
                 offers_count=Count(
@@ -55,17 +61,54 @@ class OrderListCreateView(APIView):
         )
 
 
+class PhoneOrderListCreateView(APIView):
+    permission_classes = [IsConsultant]
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
+
+    def get(self, request):
+        orders = Order.objects.filter(
+            channel=Order.Channel.PHONE,
+        ).select_related("category", "contractor")
+        return Response(
+            OrderDetailSerializer(
+                orders,
+                many=True,
+                context={"request": request},
+            ).data
+        )
+
+    def post(self, request):
+        serializer = PhoneOrderCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        order = services.create_order(
+            user=request.user,
+            channel=Order.Channel.PHONE,
+            **serializer.validated_data,
+        )
+        return Response(
+            OrderDetailSerializer(order, context={"request": request}).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
 class OrderDetailView(RetrieveAPIView):
-    # TODO: uprawnienia ról; konsultant też powinien widzieć zlecenie (WU-27)
     permission_classes = [IsAuthenticated]
     serializer_class = OrderDetailSerializer
 
     def get_queryset(self):
         # Cudze zlecenie zwraca 404, żeby nie ujawniać jego istnienia ani adresu
         user = self.request.user
-        return Order.objects.filter(
-            Q(created_by=user) | Q(contractor=user)
-        ).select_related("category", "contractor")
+        if user.has_role(Role.Code.CONSULTANT):
+            visible_orders = Q(created_by=user) | Q(channel=Order.Channel.PHONE)
+        else:
+            visible_orders = Q(
+                created_by=user,
+                channel=Order.Channel.WEB,
+            )
+
+        return Order.objects.filter(visible_orders | Q(contractor=user)).select_related(
+            "category", "contractor"
+        )
 
 
 class CancelOrderView(APIView):
