@@ -11,7 +11,7 @@ import { ConsultantVerificationPage } from "../features/verification/ConsultantV
 import { VerificationPage } from "../features/verification/VerificationPage";
 import { VisitPage } from "../features/visits/pages/VisitPage";
 import { AppLayout } from "../layouts/AppLayout";
-import { GuestRoute, ProtectedRoute } from "./RouteGuards";
+import { ContractorRoute, GuestRoute, ProtectedRoute } from "./RouteGuards";
 import "./App.css";
 
 export function AppRoutes() {
@@ -28,9 +28,11 @@ export function AppRoutes() {
                     <Route path="/orders" element={<OrdersListPage />} />
                     <Route path="/orders/new" element={<NewOrderPage />} />
                     <Route path="/orders/:id" element={<OrderDetailPage />} />
-                    {/* TODO: trasy /offers tylko dla zweryfikowanych wykonawców (feat/roles) */}
-                    <Route path="/offers/open" element={<OpenOrdersPage />} />
-                    <Route path="/offers/my" element={<MyOffersPage />} />
+                    <Route element={<ContractorRoute />}>
+                        <Route path="/offers/open" element={<OpenOrdersPage />} />
+                        <Route path="/offers/my" element={<MyOffersPage />} />
+                    </Route>
+                    {/* Wizytę widzi i zleceniodawca, i wykonawca - bez ContractorRoute */}
                     <Route path="/visits/:id" element={<VisitPage />} />
                     <Route path="/verification" element={<VerificationPage />} />
                     <Route

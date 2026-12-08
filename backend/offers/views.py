@@ -7,6 +7,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from accounts.permissions import IsContractor
 from orders.models import Order
 
 from . import services
@@ -31,9 +32,8 @@ def with_active_visit_id(offers):
 
 
 class OpenOrdersView(ListAPIView):
-    # TODO: tylko zweryfikowani wykonawcy z pasującym zakresem usług
-    # (ContractorProfile z feat/contractor-verification)
-    permission_classes = [IsAuthenticated]
+    # TODO: filtrować po kategoriach i obszarze wykonawcy (ContractorProfile)
+    permission_classes = [IsContractor]
     serializer_class = OpenOrderSerializer
 
     def get_queryset(self):
@@ -51,8 +51,7 @@ class OpenOrdersView(ListAPIView):
 
 
 class MyOffersView(ListAPIView):
-    # TODO: uprawnienia ról (zweryfikowany wykonawca)
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsContractor]
     serializer_class = MyOfferSerializer
 
     def get_queryset(self):
@@ -63,8 +62,12 @@ class MyOffersView(ListAPIView):
 
 
 class OrderOffersView(APIView):
-    # TODO: uprawnienia ról (zleceniodawca / zweryfikowany wykonawca)
-    permission_classes = [IsAuthenticated]
+    # GET to widok zleceniodawcy (autora pilnuje sama metoda),
+    # POST składa ofertę - tylko zweryfikowany wykonawca
+    def get_permissions(self):
+        if self.request.method == "POST":
+            return [IsContractor()]
+        return [IsAuthenticated()]
 
     def get(self, request, order_id):
         order = get_object_or_404(Order, pk=order_id)
@@ -85,7 +88,7 @@ class OrderOffersView(APIView):
 
 
 class WithdrawOfferView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsContractor]
 
     def post(self, request, pk):
         offer = services.withdraw_offer(offer_id=pk, user=request.user)
@@ -111,8 +114,7 @@ class AcceptOfferView(APIView):
 
 
 class StartVisitView(APIView):
-    # TODO: uprawnienia ról (zweryfikowany wykonawca)
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsContractor]
 
     def post(self, request, pk):
         visit = services.start_visit(visit_id=pk, user=request.user)
@@ -120,8 +122,7 @@ class StartVisitView(APIView):
 
 
 class FinishVisitView(APIView):
-    # TODO: uprawnienia ról (zweryfikowany wykonawca)
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsContractor]
 
     def post(self, request, pk):
         visit = services.finish_visit(visit_id=pk, user=request.user)

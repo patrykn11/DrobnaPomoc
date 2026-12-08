@@ -7,6 +7,7 @@ from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
 
+from accounts.models import Role
 from orders.models import Order, ServiceCategory
 
 from . import services
@@ -28,20 +29,24 @@ ADDRESS_FIELDS = (
 class OffersApiTestCase(APITestCase):
     def setUp(self):
         self.client_user = self.make_user("klient")
-        self.contractor = self.make_user("wykonawca")
-        self.other_contractor = self.make_user("wykonawca2")
-        self.stranger = self.make_user("obcy")
+        self.contractor = self.make_user("wykonawca", contractor=True)
+        self.other_contractor = self.make_user("wykonawca2", contractor=True)
+        # Obcy to inny zweryfikowany wykonawca - nie powiązany ze zleceniem
+        self.stranger = self.make_user("obcy", contractor=True)
         self.category = ServiceCategory.objects.get(name="Hydraulika")
         self.order = self.make_order()
 
-    def make_user(self, username):
-        return User.objects.create_user(
+    def make_user(self, username, contractor=False):
+        user = User.objects.create_user(
             username=username,
             email=f"{username}@example.com",
             password="haslo123",
             first_name=username.capitalize(),
             last_name="Testowy",
         )
+        if contractor:
+            user.roles.add(Role.objects.get_or_create(code=Role.Code.CONTRACTOR)[0])
+        return user
 
     def make_order(self, **overrides):
         data = {
@@ -103,12 +108,25 @@ class OpenOrdersApiTests(OffersApiTestCase):
         self.assertNotIn("Puławska", str(response.content, "utf-8"))
 
     def test_excludes_own_orders(self):
-        self.client.force_authenticate(self.client_user)
+        self.make_order(created_by=self.contractor)
+        self.client.force_authenticate(self.contractor)
 
         response = self.client.get(self.url)
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.data, [])
+        self.assertEqual([item["id"] for item in response.data], [self.order.id])
+
+    def test_user_without_contractor_role_is_forbidden(self):
+        self.client.force_authenticate(self.client_user)
+
+        self.assertEqual(
+            self.client.get(self.url).status_code, status.HTTP_403_FORBIDDEN
+        )
+        response = self.client.post(
+            reverse("order-offers", args=[self.order.id]), self.offer_payload()
+        )
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertFalse(Offer.objects.exists())
 
     def test_excludes_orders_with_my_active_offer(self):
         offer = self.make_offer()

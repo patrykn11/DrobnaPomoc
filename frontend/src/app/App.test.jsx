@@ -113,7 +113,8 @@ describe("App", () => {
                 id: 1,
                 username: "jan",
                 first_name: "Jan",
-                last_name: "Kowalski"
+                last_name: "Kowalski",
+                roles: ["client", "contractor"]
             }
         });
 
@@ -128,6 +129,7 @@ describe("App", () => {
         fireEvent.click(screen.getByRole("button", { name: "Zaloguj się" }));
 
         await waitFor(() => expect(screen.getByText("Jan Kowalski")).toBeInTheDocument());
+        expect(screen.queryByRole("link", { name: "Zostań wykonawcą" })).toBeNull();
         expect(screen.getByRole("navigation", { name: "Menu główne" })).toBeInTheDocument();
 
         api.get.mockResolvedValueOnce({ data: [] });
@@ -152,7 +154,7 @@ describe("App", () => {
     it("wraca do logowania po wygaśnięciu sesji", async () => {
         localStorage.setItem("accessToken", "access");
         localStorage.setItem("refreshToken", "refresh");
-        api.get.mockResolvedValueOnce({ data: { id: 1, username: "jan" } });
+        api.get.mockResolvedValueOnce({ data: { id: 1, username: "jan", roles: ["contractor"] } });
         api.get.mockResolvedValueOnce({ data: [] });
 
         renderAt(["/offers/my"]);
@@ -162,6 +164,30 @@ describe("App", () => {
 
         expect(await screen.findByRole("heading", { name: "Zaloguj się" })).toBeInTheDocument();
         expect(localStorage.getItem("refreshToken")).toBeNull();
+    });
+
+    it("kieruje użytkownika bez roli wykonawcy do zgłoszenia i ukrywa menu wykonawcy", async () => {
+        localStorage.setItem("accessToken", "access");
+        localStorage.setItem("refreshToken", "refresh");
+        const user = { id: 1, username: "jan", roles: ["client"] };
+        api.get.mockImplementation((url) => {
+            if (url === "/accounts/me/") {
+                return Promise.resolve({ data: user });
+            }
+            if (url.endsWith("applications/me/")) {
+                return Promise.resolve({ data: { results: [], next: null, previous: null } });
+            }
+            return Promise.resolve({ data: [] });
+        });
+
+        renderAt(["/offers/open"]);
+
+        expect(
+            await screen.findByRole("heading", { name: "Zostań wykonawcą" })
+        ).toBeInTheDocument();
+        expect(screen.queryByRole("link", { name: "Otwarte zlecenia" })).toBeNull();
+        expect(screen.queryByRole("link", { name: "Moje oferty" })).toBeNull();
+        expect(screen.getByRole("link", { name: "Zostań wykonawcą" })).toBeInTheDocument();
     });
 
     it("pokazuje odpowiedni komunikat po podaniu błędnego hasła", async () => {

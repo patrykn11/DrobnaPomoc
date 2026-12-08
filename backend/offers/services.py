@@ -11,7 +11,8 @@ from .models import Offer, Visit
 
 @transaction.atomic
 def submit_offer(*, order_id, contractor, price, proposed_date, comment=""):
-    # TODO: tylko zweryfikowany wykonawca z pasującym zakresem usług (ContractorProfile)
+    # Rolę wykonawcy sprawdza widok (IsContractor).
+    # TODO: tylko zlecenia z pasującym zakresem usług i obszarem (ContractorProfile)
     order = get_object_or_404(Order.objects.select_for_update(), pk=order_id)
 
     if order.created_by_id == contractor.id:
@@ -115,7 +116,7 @@ def _lock_visit_and_order(visit_id, user):
 
 
 def _require_contractor(visit, user):
-    # TODO: uprawnienia ról (zweryfikowany wykonawca)
+    # Rolę wykonawcy sprawdza widok (IsContractor), tu tylko czy to wybrany wykonawca
     if visit.offer.contractor_id != user.id:
         raise PermissionDenied("Tę akcję może wykonać tylko wybrany wykonawca.")
 

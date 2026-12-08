@@ -1,0 +1,9 @@
+/** Czy użytkownik ma rolę (kody z backendu: client, contractor, consultant). */
+export function hasRole(user, role) {
+    return Boolean(user?.roles?.includes(role));
+}
+
+/** Zweryfikowany wykonawca - rolę nadaje konsultant po zatwierdzeniu zgłoszenia. */
+export function isContractor(user) {
+    return hasRole(user, "contractor");
+}
