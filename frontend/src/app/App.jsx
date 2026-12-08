@@ -7,11 +7,12 @@ import { OpenOrdersPage } from "../features/offers/pages/OpenOrdersPage";
 import { NewOrderPage } from "../features/orders/pages/NewOrderPage";
 import { OrderDetailPage } from "../features/orders/pages/OrderDetailPage";
 import { OrdersListPage } from "../features/orders/pages/OrdersListPage";
+import { ConsultantPhoneOrdersPage } from "../features/orders/pages/ConsultantPhoneOrdersPage";
 import { ConsultantVerificationPage } from "../features/verification/ConsultantVerificationPage";
 import { VerificationPage } from "../features/verification/VerificationPage";
 import { VisitPage } from "../features/visits/pages/VisitPage";
 import { AppLayout } from "../layouts/AppLayout";
-import { ContractorRoute, GuestRoute, ProtectedRoute } from "./RouteGuards";
+import { ConsultantRoute, ContractorRoute, GuestRoute, ProtectedRoute } from "./RouteGuards";
 import "./App.css";
 
 export function AppRoutes() {
@@ -39,6 +40,12 @@ export function AppRoutes() {
                         path="/consultant/verification"
                         element={<ConsultantVerificationPage />}
                     />
+                    <Route element={<ConsultantRoute />}>
+                        <Route
+                            path="/consultant/phone-orders"
+                            element={<ConsultantPhoneOrdersPage />}
+                        />
+                    </Route>
                 </Route>
             </Route>
 

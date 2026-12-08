@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, Outlet, useLocation } from "react-router";
-import { isContractor } from "../features/auth/roles";
+import { isConsultant, isContractor } from "../features/auth/roles";
 import { useAuth } from "../features/auth/useAuth";
 import { Brand } from "../shared/components/Brand";
 import { Icon } from "../shared/components/Icons";
@@ -58,8 +58,11 @@ export function AppLayout({ children }) {
         ...(isContractor(user)
             ? contractorMenuItems
             : [{ icon: "user", label: "Zostań wykonawcą", to: "/verification" }]),
-        ...(user?.is_consultant || user?.roles?.includes("consultant")
-            ? [{ icon: "list", label: "Weryfikacja zgłoszeń", to: "/consultant/verification" }]
+        ...(isConsultant(user)
+            ? [
+                  { icon: "phone", label: "Zlecenia telefoniczne", to: "/consultant/phone-orders" },
+                  { icon: "list", label: "Weryfikacja zgłoszeń", to: "/consultant/verification" }
+              ]
             : [])
     ];
 
