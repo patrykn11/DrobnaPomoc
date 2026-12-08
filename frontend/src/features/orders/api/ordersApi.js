@@ -16,6 +16,16 @@ const OrdersApi = {
         return response.data;
     },
 
+    getPhoneOrders: async () => {
+        const response = await api.get("/orders/phone/");
+        return response.data;
+    },
+
+    createPhoneOrder: async (payload) => {
+        const response = await api.post("/orders/phone/", payload);
+        return response.data;
+    },
+
     createOrder: async (payload) => {
         const config =
             payload instanceof FormData
