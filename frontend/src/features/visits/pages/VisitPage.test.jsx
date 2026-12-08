@@ -56,6 +56,7 @@ describe("VisitPage", () => {
 
         expect(await screen.findByText("0427")).toBeInTheDocument();
         expect(screen.getByText("Puławska 15/3, 02-515 Warszawa")).toBeInTheDocument();
+        expect(screen.queryByRole("note")).toBeNull();
         expect(screen.getByRole("link", { name: "Wróć do moich ofert" })).toBeInTheDocument();
         expect(api.get).toHaveBeenCalledWith("/visits/7/");
     });
@@ -65,7 +66,7 @@ describe("VisitPage", () => {
         renderPage();
 
         expect(await screen.findByText("Jan Kowalski")).toBeInTheDocument();
-        expect(screen.getByText(/porównajcie kod na głos/)).toBeInTheDocument();
+        expect(screen.getByRole("note")).toHaveTextContent("Zapytaj wykonawcę o kod.");
         expect(screen.getByRole("link", { name: "Wróć do zlecenia" })).toHaveAttribute(
             "href",
             "/orders/5"
