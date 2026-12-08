@@ -114,6 +114,23 @@ describe("VisitPage", () => {
         ]);
     });
 
+    it("pokazuje błąd z serwera i nie zmienia stanu, gdy start wizyty się nie uda", async () => {
+        api.get.mockResolvedValueOnce({ data: VISIT });
+        api.post.mockRejectedValueOnce({
+            response: { status: 400, data: ["Można rozpocząć tylko zaplanowaną wizytę."] }
+        });
+        renderPage();
+
+        fireEvent.click(await screen.findByLabelText(/Kod został porównany/));
+        fireEvent.click(screen.getByRole("button", { name: "Rozpocznij wizytę" }));
+
+        expect(await screen.findByRole("alert")).toHaveTextContent(
+            "Można rozpocząć tylko zaplanowaną wizytę."
+        );
+        expect(screen.getByRole("button", { name: "Rozpocznij wizytę" })).toBeEnabled();
+        expect(screen.getByText("0427")).toBeInTheDocument();
+    });
+
     it("pokazuje komunikat, gdy wizyta nie istnieje lub jest cudza", async () => {
         api.get.mockRejectedValueOnce({ response: { status: 404, data: {} } });
         renderPage();

@@ -81,6 +81,8 @@ export function ClientVisitConfirmation({ visit, onUpdated }) {
                     Nie
                 </button>
             </div>
+            {/* Napisy na przyciskach zostają "Tak"/"Nie", żeby nie mylić, co zostało kliknięte */}
+            {saving && <p role="status">Zapisywanie odpowiedzi...</p>}
         </div>
     );
 }

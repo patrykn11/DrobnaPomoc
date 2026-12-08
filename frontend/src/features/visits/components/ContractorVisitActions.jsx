@@ -37,6 +37,7 @@ export function ContractorVisitActions({ visit, onUpdated }) {
                         <input
                             type="checkbox"
                             checked={codeChecked}
+                            disabled={saving}
                             onChange={(event) => setCodeChecked(event.target.checked)}
                         />
                         Kod został porównany ze zleceniodawcą i jest taki sam.
