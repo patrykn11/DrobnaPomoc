@@ -176,4 +176,24 @@ describe("OrdersListPage", () => {
         fireEvent.click(screen.getByRole("button", { name: "Pokaż wszystkie" }));
         expect(screen.getByRole("heading", { name: "Hydraulika" })).toBeInTheDocument();
     });
+
+    it("wyróżnia zlecenie oczekujące na potwierdzenie wykonania pracy i pokazuje termin elastyczny", async () => {
+        api.get.mockResolvedValueOnce({
+            data: [
+                {
+                    ...SAMPLE_ORDERS[0],
+                    id: 20,
+                    status: "AWAITING_ACCEPTANCE",
+                    requested_date: null,
+                    is_flexible_date: true,
+                    preferred_time_of_day: "AFTERNOON"
+                }
+            ]
+        });
+
+        renderPage();
+
+        expect(await screen.findByText("Potwierdź wykonanie pracy")).toBeInTheDocument();
+        expect(screen.getByText("Termin elastyczny, Popołudnie (12:00–17:00)")).toBeInTheDocument();
+    });
 });

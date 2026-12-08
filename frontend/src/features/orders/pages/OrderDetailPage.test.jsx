@@ -218,4 +218,77 @@ describe("OrderDetailPage", () => {
         expect(api.get).toHaveBeenCalledTimes(1);
         expect(api.get).toHaveBeenCalledWith("/orders/10/");
     });
+
+    it.each([
+        ["IN_PROGRESS", /jest u Ciebie — wizyta trwa/i, "Zobacz wizytę"],
+        ["AWAITING_ACCEPTANCE", /Potwierdź wykonanie pracy/i, "Potwierdź wykonanie pracy"],
+        ["UNDER_CLARIFICATION", /do wyjaśnienia/i, "Zobacz wizytę"],
+        ["COMPLAINT", /Zgłoszono reklamację/i, "Zobacz wizytę"]
+    ])("pokazuje baner dopasowany do statusu %s", async (status, message, cta) => {
+        api.get
+            .mockResolvedValueOnce({
+                data: {
+                    ...BASE_ORDER,
+                    status,
+                    contractor: 2,
+                    contractor_name: "Adam Nowak"
+                }
+            })
+            .mockResolvedValueOnce({
+                data: [{ ...SAMPLE_OFFERS[0], status: "ACCEPTED", visit_id: 99 }]
+            });
+
+        renderPage();
+
+        const banner = await screen.findByRole("status", { name: "Status wizyty" });
+        expect(banner).toHaveTextContent(message);
+        expect(screen.getByRole("link", { name: cta })).toHaveAttribute("href", "/visits/99");
+    });
+
+    it("pozwala zleceniodawcy ocenić wykonawcę po zakończeniu zlecenia", async () => {
+        api.get
+            .mockResolvedValueOnce({
+                data: {
+                    ...BASE_ORDER,
+                    status: "COMPLETED",
+                    contractor: 2,
+                    contractor_name: "Adam Nowak",
+                    review: null
+                }
+            })
+            .mockResolvedValueOnce({
+                data: [{ ...SAMPLE_OFFERS[0], status: "ACCEPTED", visit_id: 99 }]
+            });
+        api.post.mockResolvedValueOnce({
+            data: {
+                id: 99,
+                review: { id: 1, rating: 5, comment: "Świetna robota!", created_at: "2026-12-10" }
+            }
+        });
+
+        renderPage();
+
+        expect(
+            await screen.findByRole("heading", { name: "Oceń wykonawcę: Adam Nowak" })
+        ).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole("button", { name: "Wyślij ocenę" }));
+        expect(screen.getByRole("alert")).toHaveTextContent("Wybierz ocenę od 1 do 5.");
+        expect(api.post).not.toHaveBeenCalled();
+
+        fireEvent.click(screen.getByLabelText("5 – Świetnie"));
+        fireEvent.change(screen.getByLabelText(/^Komentarz/), {
+            target: { value: "Świetna robota!" }
+        });
+        fireEvent.click(screen.getByRole("button", { name: "Wyślij ocenę" }));
+
+        await waitFor(() =>
+            expect(api.post).toHaveBeenCalledWith("/visits/99/review/", {
+                rating: 5,
+                comment: "Świetna robota!"
+            })
+        );
+        expect(await screen.findByText("5/5")).toBeInTheDocument();
+        expect(screen.getByText("Świetna robota!")).toBeInTheDocument();
+    });
 });

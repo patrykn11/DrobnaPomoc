@@ -78,6 +78,10 @@
     border-radius: 12px;
 }
 
+.order-item--action {
+    border: 2px solid var(--color-primary);
+}
+
 .order-item__head {
     display: flex;
     flex-wrap: wrap;
