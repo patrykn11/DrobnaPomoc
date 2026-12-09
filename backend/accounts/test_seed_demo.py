@@ -15,6 +15,8 @@ class SeedDemoCommandTests(TestCase):
         call_command("seed_demo", stdout=StringIO())
 
         self.assertEqual(User.objects.count(), 5)
+        for user in User.objects.all():
+            self.assertRegex(user.phone_number, r"^\+48[0-9]{9}$")
         self.assertTrue(User.objects.get(username="jan").has_role(Role.Code.CONTRACTOR))
         self.assertTrue(
             User.objects.get(username="marek").has_role(Role.Code.CONTRACTOR)
@@ -34,3 +36,13 @@ class SeedDemoCommandTests(TestCase):
         self.assertEqual(visit.status, Visit.Status.SCHEDULED)
         self.assertEqual(visit.offer.order.status, Order.Status.ASSIGNED)
         self.assertTrue(User.objects.get(username="anna").check_password("Demo1234!"))
+
+    def test_fills_missing_phone_numbers_and_preserves_existing_ones(self):
+        call_command("seed_demo", stdout=StringIO())
+        User.objects.filter(username="anna").update(phone_number="")
+        User.objects.filter(username="jan").update(phone_number="+48600123456")
+
+        call_command("seed_demo", stdout=StringIO())
+
+        self.assertEqual(User.objects.get(username="anna").phone_number, "+48500000001")
+        self.assertEqual(User.objects.get(username="jan").phone_number, "+48600123456")

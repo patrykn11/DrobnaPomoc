@@ -1,7 +1,7 @@
 """Dane do lokalnego demo: konta w każdej roli, pytania weryfikacyjne, zlecenia i oferty.
 
 Tylko do pracy lokalnej i prezentacji. Komendę można uruchomić wielokrotnie -
-istniejące dane są pomijane, nic nie jest kasowane.
+istniejące dane są pomijane poza uzupełnieniem brakujących telefonów, nic nie jest kasowane.
 """
 
 from datetime import timedelta
@@ -18,6 +18,14 @@ from orders.models import Order, ServiceCategory
 from orders.services import create_order
 
 PASSWORD = "Demo1234!"
+
+PHONE_NUMBERS = {
+    "anna": "+48500000001",
+    "jan": "+48500000002",
+    "marek": "+48500000003",
+    "piotr": "+48500000004",
+    "konsultant": "+48500000005",
+}
 
 USERS = [
     # (login, imię, nazwisko, role poza "client", opis)
@@ -83,7 +91,11 @@ class Command(BaseCommand):
                 password=PASSWORD,
                 first_name=first_name,
                 last_name=last_name,
+                phone_number=PHONE_NUMBERS[login],
             )
+        elif not user.phone_number:
+            user.phone_number = PHONE_NUMBERS[login]
+            user.save(update_fields=["phone_number", "updated_at"])
         for code in extra_roles:
             user.roles.add(Role.objects.get_or_create(code=code)[0])
         return user
