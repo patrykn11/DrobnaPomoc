@@ -219,28 +219,30 @@ describe("OrderDetailPage", () => {
         expect(api.get).toHaveBeenCalledTimes(1);
         expect(api.get).toHaveBeenCalledWith("/orders/10/");
     });
-    it("pozwala konsultantowi wrócić do listy zleceń telefonicznych", async () => {
+    it("pozwala każdemu konsultantowi wybrać ofertę przy zleceniu telefonicznym", async () => {
+        // Zlecenie przyjął inny konsultant (created_by: 1)
         const consultant = {
             id: 3,
             username: "konsultant",
             roles: ["client", "consultant"]
         };
-        api.get.mockResolvedValueOnce({
-            data: {
-                ...BASE_ORDER,
-                channel: "PHONE",
-                created_by: 1
-            }
-        });
+        api.get
+            .mockResolvedValueOnce({
+                data: {
+                    ...BASE_ORDER,
+                    channel: "PHONE",
+                    created_by: 1
+                }
+            })
+            .mockResolvedValueOnce({ data: SAMPLE_OFFERS });
 
         renderPage(consultant, "10", "/consultant/phone-orders/10");
 
-        const backLink = await screen.findByRole("link", {
-            name: /Wróć do zleceń telefonicznych/i
-        });
-
-        expect(backLink).toHaveAttribute("href", "/consultant/phone-orders");
-        expect(api.get).toHaveBeenCalledTimes(1);
+        expect(await screen.findAllByRole("button", { name: "Wybierz" })).toHaveLength(2);
+        expect(api.get).toHaveBeenCalledWith("/orders/10/offers/");
+        expect(
+            screen.getByRole("link", { name: /Wróć do zleceń telefonicznych/i })
+        ).toHaveAttribute("href", "/consultant/phone-orders");
     });
 
     it("po bezpośrednim otwarciu zlecenia telefonicznego konsultant wraca do listy telefonicznej", async () => {
@@ -249,13 +251,14 @@ describe("OrderDetailPage", () => {
             username: "konsultant",
             roles: ["client", "consultant"]
         };
-        api.get.mockResolvedValue({
-            data: {
-                ...BASE_ORDER,
-                channel: "PHONE",
-                created_by: 1
-            }
-        });
+        // Strona może pobrać zlecenie ponownie po przekierowaniu, a konsultant dostaje też oferty
+        api.get.mockImplementation((url) =>
+            Promise.resolve({
+                data: url.endsWith("/offers/")
+                    ? []
+                    : { ...BASE_ORDER, channel: "PHONE", created_by: 1 }
+            })
+        );
 
         renderPage(consultant);
 
@@ -279,7 +282,6 @@ describe("OrderDetailPage", () => {
 
         expect(backLink).toHaveAttribute("href", "/orders");
     });
-
 
     it.each([
         ["IN_PROGRESS", /jest na miejscu — wizyta trwa/i, "Zobacz wizytę"],

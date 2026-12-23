@@ -4,6 +4,8 @@ from django.conf import settings
 from django.core.validators import MinValueValidator, RegexValidator
 from django.db import models
 
+from accounts.models import Role
+
 
 class ServiceCategory(models.Model):
     name = models.CharField(
@@ -217,3 +219,20 @@ class Order(models.Model):
         return (
             f"Zlecenie #{self.pk} - {self.category.name} ({self.get_status_display()})"
         )
+
+    # Kto prowadzi zlecenie po stronie zleceniodawcy: autor zlecenia z aplikacji,
+    # a zlecenie telefoniczne - każdy konsultant (UC-05, WU-27)
+    def is_managed_by(self, user) -> bool:
+        if self.channel == self.Channel.PHONE:
+            return user.has_role(Role.Code.CONSULTANT)
+        return self.created_by_id == user.id
+
+    @classmethod
+    def managed_by_q(cls, user, prefix=""):
+        """Warunek z is_managed_by do querysetów, np. prefix="offer__order__"."""
+        condition = models.Q(
+            **{f"{prefix}channel": cls.Channel.WEB, f"{prefix}created_by": user}
+        )
+        if user.has_role(Role.Code.CONSULTANT):
+            condition |= models.Q(**{f"{prefix}channel": cls.Channel.PHONE})
+        return condition

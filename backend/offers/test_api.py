@@ -513,6 +513,70 @@ class AddressVisibilityApiTests(OffersApiTestCase):
         self.assert_no_address(response)
 
 
+class PhoneOrderConsultantApiTests(OffersApiTestCase):
+    """Zlecenie telefoniczne prowadzi każdy konsultant, nie tylko ten, który je przyjął."""
+
+    def setUp(self):
+        super().setUp()
+        consultant_role = Role.objects.get_or_create(code=Role.Code.CONSULTANT)[0]
+        self.author_consultant = self.make_user("konsultant1")
+        self.other_consultant = self.make_user("konsultant2")
+        for consultant in (self.author_consultant, self.other_consultant):
+            consultant.roles.add(consultant_role)
+        self.order = self.make_order(
+            created_by=self.author_consultant,
+            channel=Order.Channel.PHONE,
+            recipient_name="Jan Dzwoniący",
+            recipient_phone="600100200",
+            recipient_consent=True,
+            quoted_price=Decimal("100.00"),
+        )
+        self.offer = self.make_offer()
+
+    def test_other_consultant_runs_phone_order_to_completion(self):
+        self.client.force_authenticate(self.other_consultant)
+
+        response = self.client.get(reverse("order-offers", args=[self.order.id]))
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data), 1)
+
+        response = self.client.post(
+            reverse("offer-accept", args=[self.offer.id]), {"payment_method": "CASH"}
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        visit_id = response.data["visit_id"]
+
+        # Konsultant widzi kod, żeby podyktować go dzwoniącemu (WU-27)
+        response = self.client.get(reverse("visit-detail", args=[visit_id]))
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data["code"]), 4)
+        self.assertEqual(response.data["order_channel"], Order.Channel.PHONE)
+
+        services.start_visit(visit_id=visit_id, user=self.contractor)
+        services.finish_visit(visit_id=visit_id, user=self.contractor)
+
+        confirm_url = reverse("visit-confirm", args=[visit_id])
+        for step in ("P1", "P2"):
+            response = self.client.post(confirm_url, {"step": step, "answer": True})
+            self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, Order.Status.COMPLETED)
+
+    def test_user_without_consultant_role_cannot_manage_phone_order(self):
+        self.client.force_authenticate(self.client_user)
+
+        response = self.client.get(reverse("order-offers", args=[self.order.id]))
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+        visit = services.accept_offer(
+            offer_id=self.offer.id,
+            user=self.other_consultant,
+            payment_method=Order.PaymentMethod.CASH,
+        )
+        response = self.client.get(reverse("visit-detail", args=[visit.id]))
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+
 class VisitLifecycleApiTests(OffersApiTestCase):
     def setUp(self):
         super().setUp()
