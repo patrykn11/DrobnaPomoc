@@ -110,7 +110,6 @@ def create_order(
 
 @transaction.atomic
 def cancel_order(*, order_id, user):
-    # TODO: uprawnienia ról (zleceniodawca / konsultant)
     order = get_object_or_404(
         Order.objects.select_related("category", "contractor").select_for_update(
             of=("self",)
@@ -118,11 +117,11 @@ def cancel_order(*, order_id, user):
         pk=order_id,
     )
 
-    if order.created_by_id != user.id:
-        raise PermissionDenied("Zlecenie może anulować tylko jego autor.")
-
     if order.channel == Order.Channel.PHONE and not user.has_role(Role.Code.CONSULTANT):
         raise PermissionDenied("Zlecenie telefoniczne może anulować tylko konsultant.")
+
+    if not order.is_managed_by(user):
+        raise PermissionDenied("Zlecenie może anulować tylko jego autor.")
 
     if order.status not in CANCELLABLE_ORDER_STATUSES:
         raise ValidationError("Zlecenie można anulować tylko przed wyborem wykonawcy.")

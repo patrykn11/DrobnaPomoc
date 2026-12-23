@@ -73,8 +73,11 @@ class OrderOffersView(APIView):
 
     def get(self, request, order_id):
         order = get_object_or_404(Order, pk=order_id)
-        if order.created_by_id != request.user.id:
-            raise PermissionDenied("Oferty widzi tylko autor zlecenia.")
+        if not order.is_managed_by(request.user):
+            raise PermissionDenied(
+                "Oferty widzi tylko autor zlecenia "
+                "lub konsultant przy zleceniu telefonicznym."
+            )
 
         offers = Offer.objects.filter(order=order).select_related("contractor")
         return Response(OfferSerializer(with_active_visit_id(offers), many=True).data)
@@ -132,7 +135,7 @@ class FinishVisitView(APIView):
 
 
 class ConfirmVisitView(APIView):
-    # TODO: uprawnienia ról (zleceniodawca; konsultant przy zleceniu telefonicznym)
+    # Zleceniodawcę albo konsultanta (zlecenie telefoniczne) sprawdza serwis
     permission_classes = [IsAuthenticated]
     parser_classes = [MultiPartParser, FormParser, JSONParser]
 
@@ -160,7 +163,7 @@ class ReviewVisitView(APIView):
 
 
 class VisitDetailView(RetrieveAPIView):
-    # TODO: uprawnienia ról; konsultant też powinien widzieć wizytę (WU-27)
+    # Konsultant widzi wizyty zleceń telefonicznych, żeby podyktować kod (WU-27)
     permission_classes = [IsAuthenticated]
     serializer_class = VisitSerializer
 
@@ -168,5 +171,6 @@ class VisitDetailView(RetrieveAPIView):
         # Obcy użytkownik dostaje 404, żeby nie zdradzać, że wizyta istnieje
         user = self.request.user
         return Visit.objects.filter(
-            Q(offer__order__created_by=user) | Q(offer__contractor=user)
+            Order.managed_by_q(user, prefix="offer__order__")
+            | Q(offer__contractor=user)
         ).select_related("offer__order__category", "offer__contractor", "review")
