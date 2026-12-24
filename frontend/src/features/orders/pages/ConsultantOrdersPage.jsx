@@ -6,6 +6,7 @@ import api from "../../../shared/api/api";
 import { getErrorMessage } from "../../../shared/api/errors";
 import { formatDate, formatPrice } from "../../../shared/utils/format";
 import { OrderStatusBadge } from "../components/OrderStatusBadge";
+import { ResolveIssueForm } from "../components/ResolveIssueForm";
 import "./OrdersListPage.css";
 import "./ConsultantOrdersPage.css";
 
@@ -19,7 +20,9 @@ function Facts({ rows }) {
 function Phone({ number }) {
     return number ? <a href={`tel:${number}`}>{number}</a> : "Brak numeru telefonu";
 }
-function Detail({ order }) {
+const issueStatuses = ["UNDER_CLARIFICATION", "COMPLAINT"];
+
+function Detail({ order, onChanged }) {
     const accepted = order.offers.find((offer) => offer.accepted);
     return <>
         <Link to="/consultant/orders">← Wszystkie zlecenia</Link>
@@ -30,6 +33,7 @@ function Detail({ order }) {
             </section>
             <section className="orders-box"><h2>Wykonawca</h2><p>{order.contractor_name || "Jeszcze nie przypisano"}</p><Phone number={order.contractor_phone} /></section>
         </div>
+        {issueStatuses.includes(order.status) && <ResolveIssueForm orderId={order.id} onResolved={onChanged} />}
         <section className="orders-box"><h2>Informacje o zleceniu</h2><Facts rows={[
             ["Kategoria", order.category_name], ["Opis", order.description],
             ["Preferowany termin", order.is_flexible_date ? "Elastyczny" : formatDate(order.requested_date)],
@@ -50,7 +54,8 @@ function Detail({ order }) {
                 {offer.visits.map((visit) => <div className="consultant-visit" key={visit.id}><h4>Wizyta #{visit.id} · {visit.status}</h4><Facts rows={[
                     ["Zaplanowana data", formatDate(visit.scheduled_date)], ["Rozpoczęto", timestamp(visit.started_at)], ["Zakończono", timestamp(visit.finished_at)],
                     ["Czy praca została wykonana?", answer(visit.p1_answer)], ["Odpowiedź o wykonaniu", timestamp(visit.p1_answered_at)],
-                    ["Czy praca została wykonana prawidłowo?", answer(visit.p2_answer)], ["Odpowiedź o jakości", timestamp(visit.p2_answered_at)], ["Powód anulowania", visit.cancel_reason], [visit.p1_answer === false ? "Wyjaśnienie niewykonania pracy" : "Opis reklamacji", visit.complaint_description], [visit.p1_answer === false ? "Zdjęcie do wyjaśnienia" : "Zdjęcie reklamacji", visit.complaint_photo && <a href={visit.complaint_photo} target="_blank" rel="noreferrer">Zobacz zdjęcie</a>]
+                    ["Czy praca została wykonana prawidłowo?", answer(visit.p2_answer)], ["Odpowiedź o jakości", timestamp(visit.p2_answered_at)], ["Powód anulowania", visit.cancel_reason], [visit.p1_answer === false ? "Wyjaśnienie niewykonania pracy" : "Opis reklamacji", visit.complaint_description], [visit.p1_answer === false ? "Zdjęcie do wyjaśnienia" : "Zdjęcie reklamacji", visit.complaint_photo && <a href={visit.complaint_photo} target="_blank" rel="noreferrer">Zobacz zdjęcie</a>],
+                    ["Rozstrzygnięcie", visit.resolution && `${visit.resolution_label} (${timestamp(visit.resolved_at)})`], ["Notatka konsultanta", visit.resolution_note]
                 ]} /></div>)}
             </article>)}
         </section>
@@ -84,7 +89,7 @@ export function ConsultantOrdersPage() {
         {!id && <><h1>Wszystkie zlecenia</h1><div className="orders-filters" role="group" aria-label="Filtruj zlecenia">{filters.map(([value, label]) => <button key={value} className={`orders-filter ${group === value ? "orders-filter--active" : ""}`} aria-pressed={group === value} onClick={() => { setError(""); setGroup(value); }}>{label}</button>)}</div></>}
         {error ? <div role="alert">{error}<button className="btn btn--secondary" onClick={() => { setError(""); setAttempt(attempt + 1); }}>Spróbuj ponownie</button></div>
             : data === null ? <p role="status">Ładowanie zleceń...</p>
-            : id ? <Detail order={data} />
+            : id ? <Detail order={data} onChanged={() => setAttempt(attempt + 1)} />
             : data.length === 0 ? <p>Brak zleceń w tej grupie.</p>
             : <ul className="orders-list">{data.map((order) => <li className="orders-box" key={order.id}><Link to={`/consultant/orders/${order.id}`}><strong>#{order.id} · {order.category_name}</strong></Link><OrderStatusBadge status={order.status} /><p>{order.description}</p><p>{order.city} · {order.is_flexible_date ? "Elastyczny termin" : formatDate(order.requested_date)} · {order.channel === "PHONE" ? "Telefon" : "Aplikacja"}</p></li>)}</ul>}
     </section>;

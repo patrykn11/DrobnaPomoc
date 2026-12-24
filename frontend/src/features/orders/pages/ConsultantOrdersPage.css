@@ -7,4 +7,9 @@
 .consultant-facts dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .consultant-offer + .consultant-offer { margin-top: 24px; border-top: 2px solid #e5e7eb; }
 .consultant-visit { margin-top: 16px; padding: 16px; background: #f8fafc; border-radius: 12px; }
+.resolve-issue { border: 2px solid #f59e0b; }
+.resolve-issue__choices { display: flex; flex-wrap: wrap; gap: 12px 24px; margin: 0 0 16px; padding: 0; border: 0; }
+.resolve-issue__choices legend { font-weight: 700; margin-bottom: 8px; }
+.resolve-issue__choices label { display: flex; align-items: center; gap: 8px; font-size: 1.125rem; cursor: pointer; }
+.resolve-issue__choices input { width: 22px; height: 22px; }
 @media (max-width: 600px) { .consultant-facts > div { grid-template-columns: 1fr; gap: 4px; } }
