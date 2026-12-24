@@ -194,7 +194,8 @@ class Visit(models.Model):
             ),
             models.UniqueConstraint(
                 fields=["offer"],
-                condition=~models.Q(status="CANCELLED"),
+                # Jedna otwarta wizyta na ofertę; po poprawce (REWORK) dochodzi nowa
+                condition=~models.Q(status__in=["CANCELLED", "COMPLETED"]),
                 name="unique_active_visit_per_offer",
             ),
             models.CheckConstraint(

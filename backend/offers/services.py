@@ -252,10 +252,11 @@ ISSUE_STATUSES = (Order.Status.UNDER_CLARIFICATION, Order.Status.COMPLAINT)
 
 
 @transaction.atomic
-def resolve_order_issue(*, order_id, user, decision, note):
+def resolve_order_issue(*, order_id, user, decision, note, rework_date=None):
     """Konsultant rozpatruje sprawę po P1 = Nie albo P2 = Nie (WU-29, UC-07 2a/3a).
 
     Rozstrzygnięcie zapisujemy na wizycie, której dotyczy zgłoszenie.
+    CLOSED zamyka zlecenie, REWORK tworzy nową wizytę tego samego wykonawcy.
     """
     # Rolę konsultanta sprawdza widok (IsConsultant)
     # Kolejność blokad jak w _lock_visit_and_order: najpierw zlecenie, potem wizyta
@@ -281,6 +282,11 @@ def resolve_order_issue(*, order_id, user, decision, note):
         update_fields=["resolution", "resolution_note", "resolved_at", "resolved_by"]
     )
 
-    order.status = Order.Status.COMPLETED
+    if decision == Visit.Resolution.REWORK:
+        # Nowa wizyta dostaje nowy kod (generate_visit_code), dalej zwykłe P1/P2
+        Visit.objects.create(offer=visit.offer, scheduled_date=rework_date)
+        order.status = Order.Status.ASSIGNED
+    else:
+        order.status = Order.Status.COMPLETED
     order.save(update_fields=["status", "updated_at"])
     return order

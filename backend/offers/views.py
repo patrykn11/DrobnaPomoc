@@ -27,9 +27,14 @@ from .serializers import (
 
 
 def with_active_visit_id(offers):
-    """Dokleja id nieanulowanej wizyty (max jedna na ofertę) jednym zapytaniem."""
-    active_visits = Visit.objects.filter(offer=OuterRef("pk")).exclude(
-        status=Visit.Status.CANCELLED
+    """Dokleja id najnowszej nieanulowanej wizyty jednym zapytaniem.
+
+    Po zleceniu poprawki oferta ma kilka wizyt - liczy się najnowsza.
+    """
+    active_visits = (
+        Visit.objects.filter(offer=OuterRef("pk"))
+        .exclude(status=Visit.Status.CANCELLED)
+        .order_by("-created_at")
     )
     return offers.annotate(active_visit_id=Subquery(active_visits.values("id")[:1]))
 

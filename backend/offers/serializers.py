@@ -116,14 +116,29 @@ class ConfirmVisitSerializer(serializers.Serializer):
 
 
 class ResolveIssueSerializer(serializers.Serializer):
-    # TODO: decyzja REWORK (zlecenie poprawki) w kolejnym kroku
-    decision = serializers.ChoiceField(choices=[Visit.Resolution.CLOSED])
+    decision = serializers.ChoiceField(choices=Visit.Resolution.choices)
     note = serializers.CharField(max_length=2000)
+    rework_date = serializers.DateField(required=False)
 
     def validate_note(self, value):
         if not value.strip():
             raise serializers.ValidationError("Opisz, jak rozstrzygnięto sprawę.")
         return value
+
+    def validate_rework_date(self, value):
+        if value < timezone.localdate():
+            raise serializers.ValidationError("Termin nie może być w przeszłości.")
+        return value
+
+    def validate(self, attrs):
+        if attrs["decision"] == Visit.Resolution.REWORK:
+            if not attrs.get("rework_date"):
+                raise serializers.ValidationError(
+                    {"rework_date": "Podaj termin poprawki."}
+                )
+        else:
+            attrs.pop("rework_date", None)
+        return attrs
 
 
 class ReviewSerializer(serializers.ModelSerializer):

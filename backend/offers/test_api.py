@@ -865,6 +865,35 @@ class ResolveOrderIssueApiTests(OffersApiTestCase):
         self.assertEqual(self.visit.resolution_note, "Zwrot części.")
         self.assertEqual(self.visit.resolved_by, self.consultant)
 
+    def test_consultant_orders_rework_visit(self):
+        services.confirm_visit(
+            visit_id=self.visit.id,
+            user=self.client_user,
+            step="P2",
+            answer=False,
+            complaint_description="Kran nadal cieknie",
+        )
+        rework_date = timezone.localdate() + timedelta(days=2)
+
+        response = self.resolve(
+            {
+                "decision": "REWORK",
+                "note": "Wykonawca poprawi uszczelkę",
+                "rework_date": rework_date.isoformat(),
+            }
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, Order.Status.ASSIGNED)
+        new_visit = Visit.objects.exclude(pk=self.visit.pk).get(offer=self.visit.offer)
+        self.assertEqual(new_visit.status, Visit.Status.SCHEDULED)
+        self.assertEqual(new_visit.scheduled_date, rework_date)
+        # Wykonawca może zacząć wizytę poprawkową zwykłym przepływem
+        services.start_visit(visit_id=new_visit.id, user=self.contractor)
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, Order.Status.IN_PROGRESS)
+
     def test_rejects_order_without_issue_and_non_consultant(self):
         payload = {"decision": "CLOSED", "note": "Zamykam"}
 
