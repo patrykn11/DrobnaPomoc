@@ -8,7 +8,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from accounts.permissions import IsContractor
+from accounts.permissions import IsConsultant, IsContractor
 from orders.models import Order
 
 from . import services
@@ -20,6 +20,7 @@ from .serializers import (
     OfferCreateSerializer,
     OfferSerializer,
     OpenOrderSerializer,
+    ResolveIssueSerializer,
     ReviewCreateSerializer,
     VisitSerializer,
 )
@@ -157,6 +158,19 @@ class ReviewVisitView(APIView):
             visit_id=pk, user=request.user, **serializer.validated_data
         )
         return Response(VisitSerializer(visit).data, status=status.HTTP_201_CREATED)
+
+
+class ResolveOrderIssueView(APIView):
+    permission_classes = [IsConsultant]
+
+    def post(self, request, pk):
+        serializer = ResolveIssueSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        order = services.resolve_order_issue(
+            order_id=pk, user=request.user, **serializer.validated_data
+        )
+        return Response({"id": order.id, "status": order.status})
 
 
 class VisitDetailView(RetrieveAPIView):

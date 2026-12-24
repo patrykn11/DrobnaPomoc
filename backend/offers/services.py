@@ -246,3 +246,41 @@ def review_visit(*, visit_id, user, rating, comment=""):
     return Visit.objects.select_related(
         "offer__order__category", "offer__contractor", "review"
     ).get(pk=visit.pk)
+
+
+ISSUE_STATUSES = (Order.Status.UNDER_CLARIFICATION, Order.Status.COMPLAINT)
+
+
+@transaction.atomic
+def resolve_order_issue(*, order_id, user, decision, note):
+    """Konsultant rozpatruje sprawę po P1 = Nie albo P2 = Nie (WU-29, UC-07 2a/3a).
+
+    Rozstrzygnięcie zapisujemy na wizycie, której dotyczy zgłoszenie.
+    """
+    # Rolę konsultanta sprawdza widok (IsConsultant)
+    # Kolejność blokad jak w _lock_visit_and_order: najpierw zlecenie, potem wizyta
+    order = get_object_or_404(Order.objects.select_for_update(), pk=order_id)
+    if order.status not in ISSUE_STATUSES:
+        raise ValidationError(
+            "Rozpatrzyć można tylko zlecenie do wyjaśnienia lub z reklamacją."
+        )
+    visit = (
+        Visit.objects.select_for_update()
+        .filter(offer__order=order, status=Visit.Status.COMPLETED)
+        .order_by("-created_at")
+        .first()
+    )
+    if visit is None or visit.resolution:
+        raise ValidationError("Brak wizyty, której dotyczy zgłoszenie.")
+
+    visit.resolution = decision
+    visit.resolution_note = note.strip()
+    visit.resolved_at = timezone.now()
+    visit.resolved_by = user
+    visit.save(
+        update_fields=["resolution", "resolution_note", "resolved_at", "resolved_by"]
+    )
+
+    order.status = Order.Status.COMPLETED
+    order.save(update_fields=["status", "updated_at"])
+    return order

@@ -115,6 +115,17 @@ class ConfirmVisitSerializer(serializers.Serializer):
     complaint_photo = serializers.ImageField(required=False, allow_null=True)
 
 
+class ResolveIssueSerializer(serializers.Serializer):
+    # TODO: decyzja REWORK (zlecenie poprawki) w kolejnym kroku
+    decision = serializers.ChoiceField(choices=[Visit.Resolution.CLOSED])
+    note = serializers.CharField(max_length=2000)
+
+    def validate_note(self, value):
+        if not value.strip():
+            raise serializers.ValidationError("Opisz, jak rozstrzygnięto sprawę.")
+        return value
+
+
 class ReviewSerializer(serializers.ModelSerializer):
     class Meta:
         model = Review

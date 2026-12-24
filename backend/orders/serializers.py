@@ -206,6 +206,10 @@ class ConsultantOrderSerializer(OrderDetailSerializer):
                         "complaint_photo": (
                             visit.complaint_photo.url if visit.complaint_photo else None
                         ),
+                        "resolution": visit.resolution,
+                        "resolution_label": visit.get_resolution_display(),
+                        "resolution_note": visit.resolution_note,
+                        "resolved_at": visit.resolved_at,
                     }
                     for visit in offer.visits.all()
                 ],
