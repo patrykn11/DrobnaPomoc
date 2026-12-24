@@ -1,4 +1,8 @@
-from django.db.models import Count, Prefetch, Q
+from datetime import timedelta
+
+from django.conf import settings
+from django.db.models import Count, OuterRef, Prefetch, Q, Subquery
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.generics import ListAPIView, RetrieveAPIView
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
@@ -11,9 +15,12 @@ from accounts.permissions import IsConsultant
 from offers.models import Offer, Visit
 
 from . import services
-from .models import Order, ServiceCategory
+from .models import ContactAttempt, Order, ServiceCategory
 from .serializers import (
     ConsultantOrderSerializer,
+    ContactAttemptCreateSerializer,
+    ContactAttemptSerializer,
+    NoResponseOrderSerializer,
     OrderCreateSerializer,
     OrderDetailSerializer,
     OrderListSerializer,
@@ -177,4 +184,54 @@ class ConsultantOrderDetailView(RetrieveAPIView):
     serializer_class = ConsultantOrderSerializer
     queryset = Order.objects.select_related(
         "category", "created_by", "contractor"
-    ).prefetch_related("offers__contractor", "offers__visits", "offers__payments")
+    ).prefetch_related(
+        "offers__contractor",
+        "offers__visits",
+        "offers__payments",
+        "contact_attempts__consultant",
+    )
+
+
+class NoResponseQueueView(ListAPIView):
+    """Zlecenia bez odpowiedzi na P1/P2 dłużej niż ACCEPTANCE_TIMEOUT_HOURS (WF-12).
+
+    Liczone przy odczycie, bez zadań w tle: brak odpowiedzi nie zamyka zlecenia.
+    """
+
+    permission_classes = [IsConsultant]
+    serializer_class = NoResponseOrderSerializer
+
+    def get_queryset(self):
+        deadline = timezone.now() - timedelta(hours=settings.ACCEPTANCE_TIMEOUT_HOURS)
+        last_visit = Visit.objects.filter(
+            offer__order=OuterRef("pk"), status=Visit.Status.COMPLETED
+        ).order_by("-finished_at")
+        attempts = ContactAttempt.objects.filter(order=OuterRef("pk")).order_by(
+            "-created_at"
+        )
+        return (
+            Order.objects.filter(status=Order.Status.AWAITING_ACCEPTANCE)
+            .select_related("category", "created_by")
+            .annotate(
+                waiting_since=Subquery(last_visit.values("finished_at")[:1]),
+                last_p1_answer=Subquery(last_visit.values("p1_answer")[:1]),
+                last_attempt_at=Subquery(attempts.values("created_at")[:1]),
+                attempts_count=Count("contact_attempts"),
+            )
+            .filter(waiting_since__lte=deadline)
+            .order_by("waiting_since")
+        )
+
+
+class ContactAttemptCreateView(APIView):
+    permission_classes = [IsConsultant]
+
+    def post(self, request, pk):
+        serializer = ContactAttemptCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        attempt = services.record_contact_attempt(
+            order_id=pk, user=request.user, **serializer.validated_data
+        )
+        return Response(
+            ContactAttemptSerializer(attempt).data, status=status.HTTP_201_CREATED
+        )

@@ -217,3 +217,37 @@ class Order(models.Model):
         return (
             f"Zlecenie #{self.pk} - {self.category.name} ({self.get_status_display()})"
         )
+
+
+class ContactAttempt(models.Model):
+    """Próba kontaktu konsultanta, gdy zleceniodawca nie odpowiada na P1/P2 (WU-30)."""
+
+    class Outcome(models.TextChoices):
+        NO_ANSWER = "NO_ANSWER", "Nie odebrał"
+        REACHED = "REACHED", "Rozmowa - zleceniodawca odpowie w aplikacji"
+        OTHER = "OTHER", "Inne"
+
+    order = models.ForeignKey(
+        Order,
+        on_delete=models.CASCADE,
+        related_name="contact_attempts",
+        verbose_name="Zlecenie",
+    )
+    consultant = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name="+",
+        verbose_name="Konsultant",
+    )
+    outcome = models.CharField(max_length=20, choices=Outcome, verbose_name="Wynik")
+    note = models.TextField(verbose_name="Notatka")
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="Utworzono")
+
+    class Meta:
+        verbose_name = "Próba kontaktu"
+        verbose_name_plural = "Próby kontaktu"
+        ordering = ["-created_at"]
+
+    def __str__(self) -> str:
+        return f"{self.get_outcome_display()} - zlecenie #{self.order_id}"
