@@ -25,7 +25,6 @@ class Offer(models.Model):
     )
     # TODO: ContractorProfile (feat/contractor-verification)
     # TODO: przy usuwaniu konta (WU-03/RODO) anonimizować użytkownika zamiast fizycznego DELETE
-    # TODO: w offers/services.py odrzucać złożenie oferty, gdy contractor == order.created_by
     contractor = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
@@ -255,3 +254,48 @@ class Review(models.Model):
 
     def __str__(self) -> str:
         return f"Ocena {self.rating}/5 do wizyty #{self.visit_id}"
+
+
+class Payment(models.Model):
+    """Symulowana operacja finansowa przy zaakceptowanej ofercie (WF-13, WS-06).
+
+    Bez prawdziwych przelewów - rejestr pokazuje, co i kiedy zostałoby rozliczone.
+    """
+
+    class Kind(models.TextChoices):
+        CLIENT_HOLD = "CLIENT_HOLD", "Środki zleceniodawcy zablokowane"
+        COMMISSION = "COMMISSION", "Prowizja platformy naliczona"
+        PAYOUT = "PAYOUT", "Wypłata dla wykonawcy"
+        REFUND = "REFUND", "Zwrot dla zleceniodawcy"
+
+    offer = models.ForeignKey(
+        Offer,
+        on_delete=models.PROTECT,
+        related_name="payments",
+        verbose_name="Oferta",
+    )
+    kind = models.CharField(max_length=20, choices=Kind, verbose_name="Rodzaj")
+    amount = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        validators=[MinValueValidator(Decimal("0.01"))],
+        verbose_name="Kwota",
+    )
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="Utworzono")
+
+    class Meta:
+        verbose_name = "Rozliczenie"
+        verbose_name_plural = "Rozliczenia"
+        ordering = ["created_at"]
+        constraints = [
+            # Każda operacja najwyżej raz na ofertę - np. jedna wypłata mimo poprawki
+            models.UniqueConstraint(
+                fields=["offer", "kind"], name="unique_payment_kind_per_offer"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(amount__gt=0), name="check_payment_amount_positive"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.get_kind_display()} {self.amount} zł (oferta #{self.offer_id})"

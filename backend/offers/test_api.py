@@ -902,3 +902,53 @@ class ResolveOrderIssueApiTests(OffersApiTestCase):
             self.resolve(payload, user=self.client_user).status_code,
             status.HTTP_403_FORBIDDEN,
         )
+
+
+class OnlinePaymentSimulationTests(OffersApiTestCase):
+    """WF-13: blokada przy wyborze oferty, prowizja po P1, wypłata po P2."""
+
+    def setUp(self):
+        super().setUp()
+        offer = self.make_offer(price=Decimal("150.00"))
+        self.visit = services.accept_offer(
+            offer_id=offer.id,
+            user=self.client_user,
+            payment_method=Order.PaymentMethod.ONLINE,
+        )
+        services.start_visit(visit_id=self.visit.id, user=self.contractor)
+        services.finish_visit(visit_id=self.visit.id, user=self.contractor)
+
+    def confirm(self, step, answer, **extra):
+        services.confirm_visit(
+            visit_id=self.visit.id,
+            user=self.client_user,
+            step=step,
+            answer=answer,
+            **extra,
+        )
+
+    def payments(self):
+        self.client.force_authenticate(self.contractor)
+        response = self.client.get(reverse("visit-detail", args=[self.visit.id]))
+        return [(row["kind"], row["amount"]) for row in response.data["payments"]]
+
+    def test_online_flow_holds_charges_commission_and_pays_out(self):
+        self.confirm("P1", True)
+        self.confirm("P2", True)
+
+        self.assertEqual(
+            self.payments(),
+            [
+                ("CLIENT_HOLD", "150.00"),
+                ("COMMISSION", "15.00"),
+                ("PAYOUT", "135.00"),
+            ],
+        )
+
+    def test_complaint_holds_payout(self):
+        self.confirm("P1", True)
+        self.confirm("P2", False, complaint_description="Kran nadal cieknie")
+
+        self.assertEqual(
+            self.payments(), [("CLIENT_HOLD", "150.00"), ("COMMISSION", "15.00")]
+        )

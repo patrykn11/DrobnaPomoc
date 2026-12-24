@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Offer, Review, Visit
+from .models import Offer, Payment, Review, Visit
 
 
 class VisitInline(admin.TabularInline):
@@ -8,6 +8,17 @@ class VisitInline(admin.TabularInline):
     extra = 0
     readonly_fields = ("code", "created_at")
     can_delete = False
+
+
+class PaymentInline(admin.TabularInline):
+    # Rejestr symulowanych rozliczeń - tylko do podglądu
+    model = Payment
+    extra = 0
+    readonly_fields = ("kind", "amount", "created_at")
+    can_delete = False
+
+    def has_add_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(Offer)
@@ -24,7 +35,7 @@ class OfferAdmin(admin.ModelAdmin):
     list_filter = ("status",)
     list_select_related = ("order", "order__category", "contractor")
     raw_id_fields = ("order", "contractor")
-    inlines = [VisitInline]
+    inlines = [VisitInline, PaymentInline]
 
 
 @admin.register(Visit)

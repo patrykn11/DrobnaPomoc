@@ -155,6 +155,20 @@ class ReviewCreateSerializer(serializers.Serializer):
     )
 
 
+def payment_rows(offer):
+    """Symulowane rozliczenia oferty (WF-13) - wspólny format dla API."""
+    return [
+        {
+            "id": payment.pk,
+            "kind": payment.kind,
+            "kind_label": payment.get_kind_display(),
+            "amount": str(payment.amount),
+            "created_at": payment.created_at,
+        }
+        for payment in offer.payments.all()
+    ]
+
+
 class VisitSerializer(serializers.ModelSerializer):
     """Szczegóły wizyty z kodem i pełnym adresem.
 
@@ -189,6 +203,10 @@ class VisitSerializer(serializers.ModelSerializer):
         source="offer.order.recipient_phone", read_only=True
     )
     review = serializers.SerializerMethodField()
+    payment_method = serializers.CharField(
+        source="offer.order.payment_method", read_only=True
+    )
+    payments = serializers.SerializerMethodField()
 
     class Meta:
         model = Visit
@@ -220,8 +238,13 @@ class VisitSerializer(serializers.ModelSerializer):
             "recipient_name",
             "recipient_phone",
             "review",
+            "payment_method",
+            "payments",
         ]
         read_only_fields = fields
+
+    def get_payments(self, visit):
+        return payment_rows(visit.offer)
 
     def get_contractor_name(self, visit):
         return visit.offer.contractor.get_full_name()

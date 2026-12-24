@@ -177,4 +177,4 @@ class ConsultantOrderDetailView(RetrieveAPIView):
     serializer_class = ConsultantOrderSerializer
     queryset = Order.objects.select_related(
         "category", "created_by", "contractor"
-    ).prefetch_related("offers__contractor", "offers__visits")
+    ).prefetch_related("offers__contractor", "offers__visits", "offers__payments")
