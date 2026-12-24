@@ -7,6 +7,7 @@ from .views import (
     MyOffersView,
     OpenOrdersView,
     OrderOffersView,
+    ResolveOrderIssueView,
     ReviewVisitView,
     StartVisitView,
     VisitDetailView,
@@ -28,4 +29,9 @@ urlpatterns = [
     path("visits/<int:pk>/finish/", FinishVisitView.as_view(), name="visit-finish"),
     path("visits/<int:pk>/confirm/", ConfirmVisitView.as_view(), name="visit-confirm"),
     path("visits/<int:pk>/review/", ReviewVisitView.as_view(), name="visit-review"),
+    path(
+        "consultant/orders/<int:pk>/resolve/",
+        ResolveOrderIssueView.as_view(),
+        name="consultant-order-resolve",
+    ),
 ]

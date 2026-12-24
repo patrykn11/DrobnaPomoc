@@ -8,7 +8,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from accounts.permissions import IsContractor
+from accounts.permissions import IsConsultant, IsContractor
 from orders.models import Order
 
 from . import services
@@ -20,15 +20,21 @@ from .serializers import (
     OfferCreateSerializer,
     OfferSerializer,
     OpenOrderSerializer,
+    ResolveIssueSerializer,
     ReviewCreateSerializer,
     VisitSerializer,
 )
 
 
 def with_active_visit_id(offers):
-    """Dokleja id nieanulowanej wizyty (max jedna na ofertę) jednym zapytaniem."""
-    active_visits = Visit.objects.filter(offer=OuterRef("pk")).exclude(
-        status=Visit.Status.CANCELLED
+    """Dokleja id najnowszej nieanulowanej wizyty jednym zapytaniem.
+
+    Po zleceniu poprawki oferta ma kilka wizyt - liczy się najnowsza.
+    """
+    active_visits = (
+        Visit.objects.filter(offer=OuterRef("pk"))
+        .exclude(status=Visit.Status.CANCELLED)
+        .order_by("-created_at")
     )
     return offers.annotate(active_visit_id=Subquery(active_visits.values("id")[:1]))
 
@@ -157,6 +163,19 @@ class ReviewVisitView(APIView):
             visit_id=pk, user=request.user, **serializer.validated_data
         )
         return Response(VisitSerializer(visit).data, status=status.HTTP_201_CREATED)
+
+
+class ResolveOrderIssueView(APIView):
+    permission_classes = [IsConsultant]
+
+    def post(self, request, pk):
+        serializer = ResolveIssueSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        order = services.resolve_order_issue(
+            order_id=pk, user=request.user, **serializer.validated_data
+        )
+        return Response({"id": order.id, "status": order.status})
 
 
 class VisitDetailView(RetrieveAPIView):

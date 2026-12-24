@@ -817,3 +817,88 @@ class ReviewVisitApiTests(OffersApiTestCase):
             response = self.review({"rating": bad_rating})
             self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
             self.assertIn("rating", response.data)
+
+
+class ResolveOrderIssueApiTests(OffersApiTestCase):
+    def setUp(self):
+        super().setUp()
+        self.consultant = self.make_user("konsultant")
+        self.consultant.roles.add(
+            Role.objects.get_or_create(code=Role.Code.CONSULTANT)[0]
+        )
+        offer = self.make_offer()
+        self.visit = services.accept_offer(
+            offer_id=offer.id,
+            user=self.client_user,
+            payment_method=Order.PaymentMethod.CASH,
+        )
+        services.start_visit(visit_id=self.visit.id, user=self.contractor)
+        services.finish_visit(visit_id=self.visit.id, user=self.contractor)
+        services.confirm_visit(
+            visit_id=self.visit.id, user=self.client_user, step="P1", answer=True
+        )
+
+    def resolve(self, payload, user=None):
+        self.client.force_authenticate(user or self.consultant)
+        return self.client.post(
+            reverse("consultant-order-resolve", args=[self.order.id]),
+            payload,
+            format="json",
+        )
+
+    def test_consultant_closes_complaint(self):
+        services.confirm_visit(
+            visit_id=self.visit.id,
+            user=self.client_user,
+            step="P2",
+            answer=False,
+            complaint_description="Kran nadal cieknie",
+        )
+
+        response = self.resolve({"decision": "CLOSED", "note": "  Zwrot części.  "})
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.order.refresh_from_db()
+        self.visit.refresh_from_db()
+        self.assertEqual(self.order.status, Order.Status.COMPLETED)
+        self.assertEqual(self.visit.resolution, Visit.Resolution.CLOSED)
+        self.assertEqual(self.visit.resolution_note, "Zwrot części.")
+        self.assertEqual(self.visit.resolved_by, self.consultant)
+
+    def test_consultant_orders_rework_visit(self):
+        services.confirm_visit(
+            visit_id=self.visit.id,
+            user=self.client_user,
+            step="P2",
+            answer=False,
+            complaint_description="Kran nadal cieknie",
+        )
+        rework_date = timezone.localdate() + timedelta(days=2)
+
+        response = self.resolve(
+            {
+                "decision": "REWORK",
+                "note": "Wykonawca poprawi uszczelkę",
+                "rework_date": rework_date.isoformat(),
+            }
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, Order.Status.ASSIGNED)
+        new_visit = Visit.objects.exclude(pk=self.visit.pk).get(offer=self.visit.offer)
+        self.assertEqual(new_visit.status, Visit.Status.SCHEDULED)
+        self.assertEqual(new_visit.scheduled_date, rework_date)
+        # Wykonawca może zacząć wizytę poprawkową zwykłym przepływem
+        services.start_visit(visit_id=new_visit.id, user=self.contractor)
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, Order.Status.IN_PROGRESS)
+
+    def test_rejects_order_without_issue_and_non_consultant(self):
+        payload = {"decision": "CLOSED", "note": "Zamykam"}
+
+        self.assertEqual(self.resolve(payload).status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(
+            self.resolve(payload, user=self.client_user).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
