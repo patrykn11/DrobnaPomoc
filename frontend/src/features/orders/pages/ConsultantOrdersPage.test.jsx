@@ -99,3 +99,14 @@ it("lets the consultant close a complaint with a note", async () => {
     await waitFor(() => expect(api.post).toHaveBeenCalledWith("/consultant/orders/1/resolve/", { decision: "CLOSED", note: "Zwrot za część" }));
     await waitFor(() => expect(api.get).toHaveBeenCalledTimes(2));
 });
+
+it("records a contact attempt for an order awaiting acceptance", async () => {
+    useAuth.mockReturnValue({ user: { roles: ["consultant"] } });
+    api.get.mockResolvedValue({ data: { id: 1, status: "AWAITING_ACCEPTANCE", offers: [], contact_attempts: [] } });
+    api.post.mockResolvedValue({ data: { id: 9 } });
+    show("/consultant/orders/1");
+    fireEvent.change(await screen.findByLabelText("Notatka z próby kontaktu"), { target: { value: "Nie odbiera" } });
+    fireEvent.click(screen.getByRole("button", { name: "Zapisz próbę kontaktu" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/consultant/orders/1/contact-attempts/", { outcome: "NO_ANSWER", note: "Nie odbiera" }));
+    await waitFor(() => expect(api.get).toHaveBeenCalledTimes(2));
+});

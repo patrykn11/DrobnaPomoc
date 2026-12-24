@@ -5,7 +5,7 @@ from rest_framework import serializers
 from offers.models import Review, Visit
 from offers.serializers import payment_rows
 
-from .models import Order, ServiceCategory
+from .models import ContactAttempt, Order, ServiceCategory
 
 
 class ServiceCategorySerializer(serializers.ModelSerializer):
@@ -157,6 +157,77 @@ class OrderDetailSerializer(serializers.ModelSerializer):
         }
 
 
+class ContactAttemptSerializer(serializers.ModelSerializer):
+    outcome_label = serializers.CharField(source="get_outcome_display", read_only=True)
+    consultant_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ContactAttempt
+        fields = [
+            "id",
+            "outcome",
+            "outcome_label",
+            "note",
+            "consultant_name",
+            "created_at",
+        ]
+        read_only_fields = fields
+
+    def get_consultant_name(self, attempt):
+        if attempt.consultant is None:
+            return None
+        return attempt.consultant.get_full_name().strip() or attempt.consultant.username
+
+
+class ContactAttemptCreateSerializer(serializers.Serializer):
+    outcome = serializers.ChoiceField(choices=ContactAttempt.Outcome.choices)
+    note = serializers.CharField(max_length=2000)
+
+    def validate_note(self, value):
+        if not value.strip():
+            raise serializers.ValidationError("Opisz przebieg próby kontaktu.")
+        return value.strip()
+
+
+class NoResponseOrderSerializer(serializers.ModelSerializer):
+    """Wpis kolejki braku odpowiedzi na P1/P2 (WF-12)."""
+
+    category_name = serializers.CharField(source="category.name", read_only=True)
+    client_name = serializers.SerializerMethodField()
+    client_phone = serializers.CharField(
+        source="created_by.phone_number", read_only=True
+    )
+    waiting_since = serializers.DateTimeField(read_only=True)
+    awaiting_step = serializers.SerializerMethodField()
+    attempts_count = serializers.IntegerField(read_only=True)
+    last_attempt_at = serializers.DateTimeField(read_only=True)
+
+    class Meta:
+        model = Order
+        fields = [
+            "id",
+            "category_name",
+            "city",
+            "channel",
+            "client_name",
+            "client_phone",
+            "recipient_name",
+            "recipient_phone",
+            "waiting_since",
+            "awaiting_step",
+            "attempts_count",
+            "last_attempt_at",
+        ]
+        read_only_fields = fields
+
+    def get_client_name(self, order):
+        return order.created_by.get_full_name().strip() or order.created_by.username
+
+    def get_awaiting_step(self, order):
+        # P2 pada dopiero po P1 = Tak, więc brak P1 oznacza czekanie na P1
+        return "P2" if order.last_p1_answer else "P1"
+
+
 class ConsultantOrderSerializer(OrderDetailSerializer):
     client_name = serializers.SerializerMethodField()
     client_phone = serializers.CharField(
@@ -164,6 +235,7 @@ class ConsultantOrderSerializer(OrderDetailSerializer):
     )
     contractor_phone = serializers.SerializerMethodField()
     offers = serializers.SerializerMethodField()
+    contact_attempts = serializers.SerializerMethodField()
 
     class Meta(OrderDetailSerializer.Meta):
         fields = OrderDetailSerializer.Meta.fields + [
@@ -171,8 +243,12 @@ class ConsultantOrderSerializer(OrderDetailSerializer):
             "client_phone",
             "contractor_phone",
             "offers",
+            "contact_attempts",
         ]
         read_only_fields = fields
+
+    def get_contact_attempts(self, order):
+        return ContactAttemptSerializer(order.contact_attempts.all(), many=True).data
 
     def get_client_name(self, order):
         return order.created_by.get_full_name().strip() or order.created_by.username

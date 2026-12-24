@@ -65,6 +65,7 @@ export function AppLayout({ children }) {
             ? [
                   { icon: "list", label: "Wszystkie zlecenia", to: "/consultant/orders" },
                   { icon: "phone", label: "Zlecenia telefoniczne", to: "/consultant/phone-orders" },
+                  { icon: "phone", label: "Brak odpowiedzi", to: "/consultant/no-response" },
                   { icon: "list", label: "Weryfikacja zgłoszeń", to: "/consultant/verification" }
               ]
             : [])

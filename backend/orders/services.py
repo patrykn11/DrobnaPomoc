@@ -6,7 +6,7 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from accounts.models import Role
 from offers.models import Offer
 
-from .models import Order
+from .models import ContactAttempt, Order
 
 CANCELLABLE_ORDER_STATUSES = {
     Order.Status.AWAITING_OFFERS,
@@ -134,3 +134,17 @@ def cancel_order(*, order_id, user):
         status=Offer.Status.REJECTED
     )
     return order
+
+
+@transaction.atomic
+def record_contact_attempt(*, order_id, user, outcome, note):
+    """Konsultant zapisuje próbę kontaktu przy braku odpowiedzi na P1/P2 (WU-30)."""
+    # Rolę konsultanta sprawdza widok (IsConsultant)
+    order = get_object_or_404(Order.objects.select_for_update(), pk=order_id)
+    if order.status != Order.Status.AWAITING_ACCEPTANCE:
+        raise ValidationError(
+            "Próbę kontaktu zapisuje się tylko przy zleceniu czekającym na potwierdzenie."
+        )
+    return ContactAttempt.objects.create(
+        order=order, consultant=user, outcome=outcome, note=note
+    )
