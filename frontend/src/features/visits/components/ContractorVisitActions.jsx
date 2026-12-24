@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { getErrorMessage } from "../../../shared/api/errors";
+import { formatPrice } from "../../../shared/utils/format";
 import OffersApi from "../../offers/api/offersApi";
 
 export function ContractorVisitActions({ visit, onUpdated }) {
@@ -31,7 +32,29 @@ export function ContractorVisitActions({ visit, onUpdated }) {
                 </div>
             )}
 
-            {visit.status === "SCHEDULED" ? (
+            {visit.status === "SCHEDULED" && visit.commission_due ? (
+                // WU-21: przy gotówce prowizja z góry, dopiero potem adres i start wizyty
+                <>
+                    <p className="visit-actions__question">
+                        Wpłać prowizję {formatPrice(visit.commission_amount)}, aby zobaczyć adres i
+                        rozpocząć wizytę.
+                    </p>
+                    <p>
+                        Zleceniodawca zapłaci Ci gotówką całą kwotę na miejscu. Wpłata jest
+                        symulowana.
+                    </p>
+                    <button
+                        type="button"
+                        className="btn btn--primary"
+                        disabled={saving}
+                        onClick={() =>
+                            run(OffersApi.payCommission, "Nie udało się wpłacić prowizji.")
+                        }
+                    >
+                        {saving ? "Zapisywanie..." : "Wpłać prowizję"}
+                    </button>
+                </>
+            ) : visit.status === "SCHEDULED" ? (
                 <>
                     <label className="visit-actions__check">
                         <input

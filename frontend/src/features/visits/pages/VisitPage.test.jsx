@@ -61,6 +61,46 @@ describe("VisitPage", () => {
         expect(api.get).toHaveBeenCalledWith("/visits/7/");
     });
 
+    it("przy gotówce wykonawca wpłaca prowizję, zanim zobaczy adres", async () => {
+        const hidden = {
+            ...VISIT,
+            street: null,
+            building_number: null,
+            apartment_number: null,
+            postal_code: null,
+            payment_method: "CASH",
+            payments: [],
+            commission_due: true,
+            commission_amount: "12.00"
+        };
+        api.get.mockResolvedValueOnce({ data: hidden });
+        api.post.mockResolvedValueOnce({
+            data: {
+                ...VISIT,
+                payment_method: "CASH",
+                commission_due: false,
+                payments: [
+                    {
+                        id: 1,
+                        kind_label: "Prowizja wpłacona przez wykonawcę",
+                        amount: "12.00",
+                        created_at: "2026-12-24T10:00:00Z"
+                    }
+                ]
+            }
+        });
+        renderPage();
+
+        expect(await screen.findByText(/pełny adres zobaczysz po wpłacie/)).toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: "Rozpocznij wizytę" })).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "Wpłać prowizję" }));
+
+        expect(await screen.findByText("Puławska 15/3, 02-515 Warszawa")).toBeInTheDocument();
+        expect(screen.getByText("Prowizja wpłacona przez wykonawcę")).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Rozpocznij wizytę" })).toBeInTheDocument();
+        expect(api.post).toHaveBeenCalledWith("/visits/7/pay-commission/");
+    });
+
     it("pokazuje zleceniodawcy wykonawcę i link do zlecenia", async () => {
         api.get.mockResolvedValueOnce({ data: { ...VISIT, contractor: 9 } });
         renderPage();

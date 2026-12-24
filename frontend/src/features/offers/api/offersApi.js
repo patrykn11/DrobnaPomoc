@@ -31,6 +31,11 @@ const OffersApi = {
         return response.data;
     },
 
+    payCommission: async (visitId) => {
+        const response = await api.post(`/visits/${visitId}/pay-commission/`);
+        return response.data;
+    },
+
     finishVisit: async (visitId) => {
         const response = await api.post(`/visits/${visitId}/finish/`);
         return response.data;
