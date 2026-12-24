@@ -444,7 +444,7 @@ class VisitDetailApiTests(OffersApiTestCase):
         self.visit = services.accept_offer(
             offer_id=self.offer.id,
             user=self.client_user,
-            payment_method=Order.PaymentMethod.CASH,
+            payment_method=Order.PaymentMethod.ONLINE,
         )
         self.url = reverse("visit-detail", args=[self.visit.id])
 
@@ -520,7 +520,7 @@ class VisitLifecycleApiTests(OffersApiTestCase):
         self.visit = services.accept_offer(
             offer_id=offer.id,
             user=self.client_user,
-            payment_method=Order.PaymentMethod.CASH,
+            payment_method=Order.PaymentMethod.ONLINE,
         )
 
     def post(self, user, name):
@@ -576,7 +576,7 @@ class ConfirmVisitApiTests(OffersApiTestCase):
         self.visit = services.accept_offer(
             offer_id=offer.id,
             user=self.client_user,
-            payment_method=Order.PaymentMethod.CASH,
+            payment_method=Order.PaymentMethod.ONLINE,
         )
         services.start_visit(visit_id=self.visit.id, user=self.contractor)
         services.finish_visit(visit_id=self.visit.id, user=self.contractor)
@@ -725,7 +725,7 @@ class ReviewVisitApiTests(OffersApiTestCase):
         self.visit = services.accept_offer(
             offer_id=offer.id,
             user=self.client_user,
-            payment_method=Order.PaymentMethod.CASH,
+            payment_method=Order.PaymentMethod.ONLINE,
         )
         services.start_visit(visit_id=self.visit.id, user=self.contractor)
         services.finish_visit(visit_id=self.visit.id, user=self.contractor)
@@ -830,7 +830,7 @@ class ResolveOrderIssueApiTests(OffersApiTestCase):
         self.visit = services.accept_offer(
             offer_id=offer.id,
             user=self.client_user,
-            payment_method=Order.PaymentMethod.CASH,
+            payment_method=Order.PaymentMethod.ONLINE,
         )
         services.start_visit(visit_id=self.visit.id, user=self.contractor)
         services.finish_visit(visit_id=self.visit.id, user=self.contractor)
@@ -951,4 +951,48 @@ class OnlinePaymentSimulationTests(OffersApiTestCase):
 
         self.assertEqual(
             self.payments(), [("CLIENT_HOLD", "150.00"), ("COMMISSION", "15.00")]
+        )
+
+
+class CashCommissionTests(OffersApiTestCase):
+    """WU-21: przy gotówce wykonawca wpłaca prowizję, zanim pozna adres."""
+
+    def setUp(self):
+        super().setUp()
+        offer = self.make_offer(price=Decimal("150.00"))
+        self.visit = services.accept_offer(
+            offer_id=offer.id,
+            user=self.client_user,
+            payment_method=Order.PaymentMethod.CASH,
+        )
+        self.client.force_authenticate(self.contractor)
+
+    def post(self, name):
+        return self.client.post(reverse(name, args=[self.visit.id]))
+
+    def test_address_and_start_unlock_after_commission(self):
+        before = self.client.get(reverse("visit-detail", args=[self.visit.id]))
+        self.assertTrue(before.data["commission_due"])
+        self.assertEqual(before.data["commission_amount"], "15.00")
+        self.assertIsNone(before.data["street"])
+        self.assertEqual(
+            self.post("visit-start").status_code, status.HTTP_400_BAD_REQUEST
+        )
+
+        paid = self.post("visit-pay-commission")
+
+        self.assertEqual(paid.status_code, status.HTTP_200_OK)
+        self.assertFalse(paid.data["commission_due"])
+        self.assertEqual(paid.data["street"], "Puławska")
+        self.assertEqual(paid.data["payments"][0]["kind"], "CASH_COMMISSION")
+        self.assertEqual(self.post("visit-start").status_code, status.HTTP_200_OK)
+
+    def test_client_always_sees_address_and_cannot_pay(self):
+        self.client.force_authenticate(self.client_user)
+
+        response = self.client.get(reverse("visit-detail", args=[self.visit.id]))
+
+        self.assertEqual(response.data["street"], "Puławska")
+        self.assertEqual(
+            self.post("visit-pay-commission").status_code, status.HTTP_403_FORBIDDEN
         )

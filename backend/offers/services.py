@@ -38,6 +38,14 @@ def _settle_online(order, offer, kind):
     _record_payment(offer, kind, amounts[kind])
 
 
+def cash_commission_due(order, offer):
+    """Przy gotówce wykonawca wpłaca prowizję z góry, zanim pozna adres (WU-21)."""
+    return (
+        order.payment_method == Order.PaymentMethod.CASH
+        and not offer.payments.filter(kind=Payment.Kind.CASH_COMMISSION).exists()
+    )
+
+
 @transaction.atomic
 def submit_offer(*, order_id, contractor, price, proposed_date, comment=""):
     # Rolę wykonawcy sprawdza widok (IsContractor).
@@ -158,6 +166,8 @@ def start_visit(*, visit_id, user):
     _require_contractor(visit, user)
     if visit.status != Visit.Status.SCHEDULED or order.status != Order.Status.ASSIGNED:
         raise ValidationError("Można rozpocząć tylko zaplanowaną wizytę.")
+    if cash_commission_due(order, visit.offer):
+        raise ValidationError("Najpierw wpłać prowizję, aby rozpocząć wizytę.")
 
     visit.status = Visit.Status.IN_PROGRESS
     visit.started_at = timezone.now()
@@ -165,6 +175,24 @@ def start_visit(*, visit_id, user):
 
     order.status = Order.Status.IN_PROGRESS
     order.save(update_fields=["status", "updated_at"])
+    return visit
+
+
+@transaction.atomic
+def pay_cash_commission(*, visit_id, user):
+    """Symulowana wpłata prowizji przez wykonawcę przy płatności gotówką (WU-21)."""
+    order, visit = _lock_visit_and_order(visit_id, user)
+    _require_contractor(visit, user)
+    if order.payment_method != Order.PaymentMethod.CASH:
+        raise ValidationError(
+            "Prowizję z góry wpłaca się tylko przy płatności gotówką."
+        )
+    if not cash_commission_due(order, visit.offer):
+        raise ValidationError("Prowizja została już wpłacona.")
+
+    _record_payment(
+        visit.offer, Payment.Kind.CASH_COMMISSION, commission_for(visit.offer.price)
+    )
     return visit
 
 

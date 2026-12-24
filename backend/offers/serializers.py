@@ -4,6 +4,7 @@ from rest_framework import serializers
 from orders.models import Order
 
 from .models import Offer, Review, Visit
+from .services import cash_commission_due, commission_for
 
 
 class OpenOrderSerializer(serializers.ModelSerializer):
@@ -155,6 +156,16 @@ class ReviewCreateSerializer(serializers.Serializer):
     )
 
 
+HIDDEN_UNTIL_COMMISSION = (
+    "street",
+    "building_number",
+    "apartment_number",
+    "postal_code",
+    "recipient_name",
+    "recipient_phone",
+)
+
+
 def payment_rows(offer):
     """Symulowane rozliczenia oferty (WF-13) - wspólny format dla API."""
     return [
@@ -207,6 +218,8 @@ class VisitSerializer(serializers.ModelSerializer):
         source="offer.order.payment_method", read_only=True
     )
     payments = serializers.SerializerMethodField()
+    commission_amount = serializers.SerializerMethodField()
+    commission_due = serializers.SerializerMethodField()
 
     class Meta:
         model = Visit
@@ -240,11 +253,30 @@ class VisitSerializer(serializers.ModelSerializer):
             "review",
             "payment_method",
             "payments",
+            "commission_amount",
+            "commission_due",
         ]
         read_only_fields = fields
 
     def get_payments(self, visit):
         return payment_rows(visit.offer)
+
+    def get_commission_amount(self, visit):
+        return str(commission_for(visit.offer.price))
+
+    def get_commission_due(self, visit):
+        return cash_commission_due(visit.offer.order, visit.offer)
+
+    def to_representation(self, visit):
+        data = super().to_representation(visit)
+        request = self.context.get("request")
+        viewer_id = request.user.id if request else None
+        # Przy gotówce wykonawca poznaje adres dopiero po wpłacie prowizji (WU-21).
+        # Bez requestu w kontekście ukrywamy - bezpieczniej niż odsłonić.
+        if data["commission_due"] and viewer_id != visit.offer.order.created_by_id:
+            for field in HIDDEN_UNTIL_COMMISSION:
+                data[field] = None
+        return data
 
     def get_contractor_name(self, visit):
         return visit.offer.contractor.get_full_name()

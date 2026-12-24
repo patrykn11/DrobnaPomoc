@@ -267,6 +267,7 @@ class Payment(models.Model):
         COMMISSION = "COMMISSION", "Prowizja platformy naliczona"
         PAYOUT = "PAYOUT", "Wypłata dla wykonawcy"
         REFUND = "REFUND", "Zwrot dla zleceniodawcy"
+        CASH_COMMISSION = "CASH_COMMISSION", "Prowizja wpłacona przez wykonawcę"
 
     offer = models.ForeignKey(
         Offer,
