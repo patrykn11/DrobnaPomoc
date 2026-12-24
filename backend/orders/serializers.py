@@ -3,6 +3,7 @@ from decimal import Decimal
 from rest_framework import serializers
 
 from offers.models import Review, Visit
+from offers.serializers import payment_rows
 
 from .models import Order, ServiceCategory
 
@@ -213,6 +214,7 @@ class ConsultantOrderSerializer(OrderDetailSerializer):
                     }
                     for visit in offer.visits.all()
                 ],
+                "payments": payment_rows(offer),
             }
             for offer in order.offers.all()
         ]

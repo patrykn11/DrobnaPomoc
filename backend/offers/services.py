@@ -1,3 +1,6 @@
+from decimal import ROUND_HALF_UP, Decimal
+
+from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
@@ -6,7 +9,41 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 
 from orders.models import Order
 
-from .models import Offer, Review, Visit
+from .models import Offer, Payment, Review, Visit
+
+
+def commission_for(price):
+    """Prowizja platformy jest zawarta w cenie oferty i potrącana wykonawcy."""
+    return (price * settings.COMMISSION_RATE).quantize(
+        Decimal("0.01"), rounding=ROUND_HALF_UP
+    )
+
+
+def _record_payment(offer, kind, amount):
+    # get_or_create + unique_payment_kind_per_offer: powtórka nie dubluje operacji
+    Payment.objects.get_or_create(offer=offer, kind=kind, defaults={"amount": amount})
+
+
+def _settle_online(order, offer, kind):
+    """Symulacja płatności online: blokada, prowizja po P1, wypłata po P2 (WF-13)."""
+    if order.payment_method != Order.PaymentMethod.ONLINE:
+        return
+    commission = commission_for(offer.price)
+    amounts = {
+        Payment.Kind.CLIENT_HOLD: offer.price,
+        Payment.Kind.COMMISSION: commission,
+        Payment.Kind.PAYOUT: offer.price - commission,
+        Payment.Kind.REFUND: offer.price,
+    }
+    _record_payment(offer, kind, amounts[kind])
+
+
+def cash_commission_due(order, offer):
+    """Przy gotówce wykonawca wpłaca prowizję z góry, zanim pozna adres (WU-21)."""
+    return (
+        order.payment_method == Order.PaymentMethod.CASH
+        and not offer.payments.filter(kind=Payment.Kind.CASH_COMMISSION).exists()
+    )
 
 
 @transaction.atomic
@@ -91,6 +128,7 @@ def accept_offer(*, offer_id, user, payment_method):
     order.payment_method = payment_method
     order.save(update_fields=["status", "contractor", "payment_method", "updated_at"])
 
+    _settle_online(order, offer, Payment.Kind.CLIENT_HOLD)
     # Kod wizyty generuje domyślnie generate_visit_code() (secrets, 4 cyfry)
     return Visit.objects.create(offer=offer, scheduled_date=offer.proposed_date)
 
@@ -128,6 +166,8 @@ def start_visit(*, visit_id, user):
     _require_contractor(visit, user)
     if visit.status != Visit.Status.SCHEDULED or order.status != Order.Status.ASSIGNED:
         raise ValidationError("Można rozpocząć tylko zaplanowaną wizytę.")
+    if cash_commission_due(order, visit.offer):
+        raise ValidationError("Najpierw wpłać prowizję, aby rozpocząć wizytę.")
 
     visit.status = Visit.Status.IN_PROGRESS
     visit.started_at = timezone.now()
@@ -135,6 +175,24 @@ def start_visit(*, visit_id, user):
 
     order.status = Order.Status.IN_PROGRESS
     order.save(update_fields=["status", "updated_at"])
+    return visit
+
+
+@transaction.atomic
+def pay_cash_commission(*, visit_id, user):
+    """Symulowana wpłata prowizji przez wykonawcę przy płatności gotówką (WU-21)."""
+    order, visit = _lock_visit_and_order(visit_id, user)
+    _require_contractor(visit, user)
+    if order.payment_method != Order.PaymentMethod.CASH:
+        raise ValidationError(
+            "Prowizję z góry wpłaca się tylko przy płatności gotówką."
+        )
+    if not cash_commission_due(order, visit.offer):
+        raise ValidationError("Prowizja została już wpłacona.")
+
+    _record_payment(
+        visit.offer, Payment.Kind.CASH_COMMISSION, commission_for(visit.offer.price)
+    )
     return visit
 
 
@@ -168,7 +226,6 @@ def confirm_visit(
     konsultantowi do wyjaśnienia, a "Tak" na P1 i "Nie" na P2 otwiera reklamację.
     """
     # TODO: konsultant wprowadza P1/P2 przy zleceniu telefonicznym (UC-05)
-    # TODO: symulacja prowizji po P1 i wypłaty po P2 (WF-13)
     order, visit = _lock_visit_and_order(visit_id, user)
     if order.created_by_id != user.id:
         raise PermissionDenied("Na P1 i P2 odpowiada tylko zleceniodawca.")
@@ -209,9 +266,13 @@ def confirm_visit(
 
     if step == "P1":
         if answer:
+            _settle_online(order, visit.offer, Payment.Kind.COMMISSION)
             return visit
         order.status = Order.Status.UNDER_CLARIFICATION
     else:
+        # Przy reklamacji wypłata czeka na decyzję konsultanta
+        if answer:
+            _settle_online(order, visit.offer, Payment.Kind.PAYOUT)
         order.status = Order.Status.COMPLETED if answer else Order.Status.COMPLAINT
 
     order.save(update_fields=["status", "updated_at"])
@@ -287,6 +348,14 @@ def resolve_order_issue(*, order_id, user, decision, note, rework_date=None):
         Visit.objects.create(offer=visit.offer, scheduled_date=rework_date)
         order.status = Order.Status.ASSIGNED
     else:
+        # Reklamacja (P1 = Tak) zamknięta - wykonawca dostaje wstrzymaną wypłatę.
+        # Wyjaśnienie (P1 = Nie) zamknięte - praca niewykonana, środki wracają.
+        settlement = (
+            Payment.Kind.PAYOUT
+            if order.status == Order.Status.COMPLAINT
+            else Payment.Kind.REFUND
+        )
+        _settle_online(order, visit.offer, settlement)
         order.status = Order.Status.COMPLETED
     order.save(update_fields=["status", "updated_at"])
     return order

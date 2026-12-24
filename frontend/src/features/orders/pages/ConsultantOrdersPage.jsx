@@ -42,7 +42,7 @@ function Detail({ order, onChanged }) {
             ["Kanał", order.channel === "PHONE" ? "Telefon" : "Aplikacja"],
             ["Kwota zaakceptowanej oferty", accepted ? formatPrice(accepted.price) : "Nie wybrano oferty"],
             ["Kwota ustalona telefonicznie", formatPrice(order.quoted_price)],
-            ["Metoda płatności", { CASH: "Gotówka", ONLINE: "Online" }[order.payment_method] || "Nie wybrano"],
+            ["Metoda płatności", { CASH: "Gotówka", ONLINE: "Online (symulacja)" }[order.payment_method] || "Nie wybrano"],
             ["Utworzono", timestamp(order.created_at)], ["Ostatnia aktualizacja", timestamp(order.updated_at)]
         ]} />{order.photo && <a href={order.photo} target="_blank" rel="noreferrer">Zobacz zdjęcie zlecenia</a>}</section>
         <section className="orders-box"><h2>Oferty i przebieg realizacji</h2>
@@ -50,6 +50,7 @@ function Detail({ order, onChanged }) {
             {order.offers.map((offer) => <article className="consultant-offer" key={offer.id}>
                 <h3>Oferta #{offer.id} · {offer.contractor_name} · {offer.status}</h3>
                 <Facts rows={[["Kwota", formatPrice(offer.price)], ["Termin", formatDate(offer.proposed_date)], ["Komentarz", offer.comment]]} />
+                {offer.payments?.length > 0 && <Facts rows={offer.payments.map((payment) => [payment.kind_label, `${formatPrice(payment.amount)} · ${timestamp(payment.created_at)}`])} />}
                 {offer.visits.length === 0 && <p>Brak wizyt.</p>}
                 {offer.visits.map((visit) => <div className="consultant-visit" key={visit.id}><h4>Wizyta #{visit.id} · {visit.status}</h4><Facts rows={[
                     ["Zaplanowana data", formatDate(visit.scheduled_date)], ["Rozpoczęto", timestamp(visit.started_at)], ["Zakończono", timestamp(visit.finished_at)],
