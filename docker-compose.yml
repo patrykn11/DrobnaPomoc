@@ -16,6 +16,8 @@ services:
       timeout: 10s
 
   backend:
+    # Gotowy obraz z GitHuba (docker compose pull); --build buduje lokalnie
+    image: ghcr.io/patrykn11/drobnapomoc-backend:latest
     build: ./backend
     container_name: backend
     volumes: 
@@ -36,10 +38,12 @@ services:
         restart: true
 
   frontend:
+    image: ghcr.io/patrykn11/drobnapomoc-frontend:latest
     build: ./frontend
     container_name: frontend
     volumes:
       - ./frontend:/app
+      # Paczki z obrazu; po aktualizacji obrazu uruchamiaj "docker compose up -V"
       - /app/node_modules
     ports:
       - "5173:5173"
