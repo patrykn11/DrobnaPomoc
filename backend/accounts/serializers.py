@@ -39,10 +39,28 @@ class UserSerializer(serializers.ModelSerializer):
 
 
 class UserUpdateSerializer(serializers.ModelSerializer):
+    # E-mail służy do logowania, więc tu go nie zmieniamy
     class Meta:
         model = User
 
-        fields = ["phone_number"]
+        fields = ["first_name", "last_name", "phone_number"]
+
+    def validate(self, attrs):
+        for field in ("first_name", "last_name"):
+            if field in attrs:
+                attrs[field] = attrs[field].strip()
+                if not attrs[field]:
+                    raise serializers.ValidationError({field: "To pole jest wymagane."})
+        return attrs
+
+
+class DeleteAccountSerializer(serializers.Serializer):
+    password = serializers.CharField(write_only=True)
+
+    def validate_password(self, value):
+        if not self.context["user"].check_password(value):
+            raise serializers.ValidationError("Hasło jest nieprawidłowe.")
+        return value
 
 
 class ContractorProfileUpdateSerializer(serializers.ModelSerializer):

@@ -1,3 +1,5 @@
+from datetime import date
+
 from django.contrib import admin
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
@@ -8,6 +10,8 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken
 from rest_framework_simplejwt.tokens import RefreshToken
+
+from orders.models import Order, ServiceCategory
 
 from .models import ContractorProfile, Role
 from .permissions import IsClient
@@ -323,3 +327,63 @@ class UserAdminRoleTests(TestCase):
                     list(instance.roles.values_list("code", flat=True)),
                     [Role.Code.CONSULTANT],
                 )
+
+
+class DeleteAccountApiTests(APITestCase):
+    """WU-03: usunięcie konta anonimizuje dane zamiast fizycznego DELETE."""
+
+    def setUp(self):
+        cache.clear()
+        self.user = get_user_model().objects.create_user(
+            username="anna",
+            email="anna@example.com",
+            password="haslo123",
+            first_name="Anna",
+            last_name="Nowak",
+            phone_number="500600700",
+        )
+        self.order = Order.objects.create(
+            created_by=self.user,
+            category=ServiceCategory.objects.get(name="Hydraulika"),
+            description="Cieknący kran",
+            requested_date=date(2026, 12, 10),
+            street="Puławska",
+            building_number="15",
+            postal_code="02-515",
+            city="Warszawa",
+        )
+        self.client.force_authenticate(self.user)
+
+    def delete_account(self, password="haslo123"):
+        return self.client.delete(reverse("me"), {"password": password}, format="json")
+
+    def test_delete_anonymizes_user_and_blocks_login(self):
+        self.order.status = Order.Status.CANCELLED
+        self.order.save(update_fields=["status"])
+
+        response = self.delete_account()
+
+        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+        self.user.refresh_from_db()
+        self.assertFalse(self.user.is_active)
+        self.assertEqual(self.user.first_name, "Usunięty")
+        self.assertEqual(self.user.phone_number, "")
+        self.assertNotIn("anna", self.user.email)
+        # Historia zleceń zostaje, ale bez danych osobowych
+        self.assertTrue(Order.objects.filter(pk=self.order.pk).exists())
+        self.client.force_authenticate(None)
+        login = self.client.post(
+            reverse("login"), {"email": "anna@example.com", "password": "haslo123"}
+        )
+        self.assertEqual(login.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_delete_rejected_with_active_order_or_wrong_password(self):
+        self.assertEqual(
+            self.delete_account(password="zle").status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+        response = self.delete_account()
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.is_active)
