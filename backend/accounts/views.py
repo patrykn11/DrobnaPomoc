@@ -7,11 +7,13 @@ from rest_framework.views import APIView
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.tokens import RefreshToken
 
+from . import services
 from .models import ContractorProfile
 from .permissions import IsContractor
 from .serializers import (
     ChangePasswordSerializer,
     ContractorProfileUpdateSerializer,
+    DeleteAccountSerializer,
     LoginSerializer,
     RegisterSerializer,
     UserSerializer,
@@ -30,6 +32,15 @@ class UserProfileView(APIView):
         user_data["id"] = user.id
 
         return Response(user_data, status=200)
+
+    def delete(self, request):
+        # Hasło chroni przed usunięciem konta z cudzej, otwartej sesji
+        serializer = DeleteAccountSerializer(
+            data=request.data, context={"user": request.user}
+        )
+        serializer.is_valid(raise_exception=True)
+        services.delete_account(user=request.user)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class RegisterView(APIView):
