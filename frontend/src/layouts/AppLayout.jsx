@@ -4,12 +4,14 @@ import { isConsultant, isContractor } from "../features/auth/roles";
 import { useAuth } from "../features/auth/useAuth";
 import { Brand } from "../shared/components/Brand";
 import { Icon } from "../shared/components/Icons";
+import { CONSULTANT_PHONE, CONSULTANT_PHONE_HREF } from "../shared/config/contact";
 import "./AppLayout.css";
 
 const menuItems = [
     { icon: "home", label: "Strona główna", to: "/" },
     { icon: "list", label: "Moje zlecenia", to: "/orders" },
-    { icon: "plus", label: "Złóż zlecenie", to: "/orders/new" }
+    { icon: "plus", label: "Złóż zlecenie", to: "/orders/new" },
+    { icon: "user", label: "Moje konto", to: "/account" }
 ];
 
 const contractorMenuItems = [
@@ -90,7 +92,10 @@ export function AppLayout({ children }) {
                     <div className="helpline">
                         <Icon name="phone" />
                         <span>
-                            Konsultant: <strong>[numer infolinii]</strong>
+                            Konsultant:{" "}
+                            <a href={CONSULTANT_PHONE_HREF}>
+                                <strong>{CONSULTANT_PHONE}</strong>
+                            </a>
                         </span>
                     </div>
 

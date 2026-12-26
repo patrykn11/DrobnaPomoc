@@ -47,6 +47,17 @@ export function AuthProvider({ children }) {
         await login(formData.username, formData.password);
     }
 
+    // Po edycji danych konta (WU-03) odświeżamy użytkownika w nagłówku i menu
+    async function refreshUser() {
+        setUser(await AuthService.getCurrentUser());
+    }
+
+    // Po usunięciu konta tokeny są już na blackliście - bez wołania /logout/
+    function endSession() {
+        AuthService.clearTokens();
+        setUser(null);
+    }
+
     async function logout() {
         try {
             await AuthService.logoutUser();
@@ -66,7 +77,9 @@ export function AuthProvider({ children }) {
                 isAuthenticated: user !== null,
                 login,
                 register,
-                logout
+                logout,
+                refreshUser,
+                endSession
             }}
         >
             {children}
