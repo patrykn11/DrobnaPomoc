@@ -85,6 +85,7 @@ class OrderDetailSerializer(serializers.ModelSerializer):
     category_name = serializers.CharField(source="category.name", read_only=True)
     contractor_name = serializers.SerializerMethodField()
     review = serializers.SerializerMethodField()
+    can_review = serializers.SerializerMethodField()
 
     class Meta:
         model = Order
@@ -113,6 +114,7 @@ class OrderDetailSerializer(serializers.ModelSerializer):
             "contractor_name",
             "status",
             "review",
+            "can_review",
             "created_at",
             "updated_at",
         ]
@@ -122,6 +124,18 @@ class OrderDetailSerializer(serializers.ModelSerializer):
         if order.contractor is None:
             return None
         return order.contractor.get_full_name().strip() or order.contractor.username
+
+    def get_can_review(self, order):
+        """Ocena tylko po P2 = Tak - nie po reklamacji zamkniętej przez konsultanta."""
+        if order.status != Order.Status.COMPLETED:
+            return False
+        if hasattr(order, "accepted_offers"):
+            return any(
+                visit.p2_answer is True
+                for offer in order.accepted_offers
+                for visit in offer.active_visits
+            )
+        return Visit.objects.filter(offer__order=order, p2_answer=True).exists()
 
     def get_review(self, order):
         if order.status != Order.Status.COMPLETED:
@@ -206,6 +220,10 @@ class ConsultantOrderSerializer(OrderDetailSerializer):
                         "complaint_photo": (
                             visit.complaint_photo.url if visit.complaint_photo else None
                         ),
+                        "resolution": visit.resolution,
+                        "resolution_label": visit.get_resolution_display(),
+                        "resolution_note": visit.resolution_note,
+                        "resolved_at": visit.resolved_at,
                     }
                     for visit in offer.visits.all()
                 ],

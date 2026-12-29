@@ -372,8 +372,9 @@ function OrderDetail({ id }) {
                 </div>
             )}
 
+            {/* Formularz oceny tylko po P2 = Tak; po reklamacji zamkniętej przez konsultanta nie */}
             {order.status === "COMPLETED" &&
-                (canManage ? visitId || order.review : order.review) && (
+                (order.review || (canManage && visitId && order.can_review)) && (
                     <VisitReviewCard
                         visitId={visitId}
                         review={order.review}

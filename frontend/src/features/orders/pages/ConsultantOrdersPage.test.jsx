@@ -5,7 +5,7 @@ import api from "../../../shared/api/api";
 import { useAuth } from "../../auth/useAuth";
 import { ConsultantOrdersPage } from "./ConsultantOrdersPage";
 
-vi.mock("../../../shared/api/api", () => ({ default: { get: vi.fn() } }));
+vi.mock("../../../shared/api/api", () => ({ default: { get: vi.fn(), post: vi.fn() } }));
 vi.mock("../../auth/useAuth", () => ({ useAuth: vi.fn() }));
 afterEach(() => { cleanup(); vi.resetAllMocks(); });
 function show(path = "/consultant/orders") {
@@ -87,4 +87,29 @@ it("clears a previous error after navigation loads data successfully", async () 
     fireEvent.click(screen.getByRole("link", { name: "Back to list" }));
     expect(await screen.findByText("Brak zleceń w tej grupie.")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});
+
+it("lets the consultant close a complaint with a note", async () => {
+    useAuth.mockReturnValue({ user: { roles: ["consultant"] } });
+    api.get.mockResolvedValue({ data: { id: 1, status: "COMPLAINT", offers: [] } });
+    api.post.mockResolvedValue({ data: { id: 1, status: "COMPLETED" } });
+    show("/consultant/orders/1");
+    fireEvent.change(await screen.findByLabelText(/Notatka z rozstrzygnięcia/), { target: { value: "Zwrot za część" } });
+    fireEvent.click(screen.getByRole("button", { name: "Zapisz decyzję" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/consultant/orders/1/resolve/", { decision: "CLOSED", note: "Zwrot za część" }));
+    await waitFor(() => expect(api.get).toHaveBeenCalledTimes(2));
+});
+
+it("orders a rework with a date and does not send an empty date", async () => {
+    useAuth.mockReturnValue({ user: { roles: ["consultant"] } });
+    api.get.mockResolvedValue({ data: { id: 1, status: "COMPLAINT", offers: [] } });
+    api.post.mockResolvedValue({ data: { id: 1, status: "ASSIGNED" } });
+    show("/consultant/orders/1");
+    fireEvent.click(await screen.findByLabelText("Zleć poprawkę"));
+    fireEvent.change(screen.getByLabelText(/Notatka z rozstrzygnięcia/), { target: { value: "Poprawka uszczelki" } });
+    fireEvent.click(screen.getByRole("button", { name: "Zapisz decyzję" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/consultant/orders/1/resolve/", { decision: "REWORK", note: "Poprawka uszczelki" }));
+    fireEvent.change(screen.getByLabelText(/Termin poprawki/), { target: { value: "2099-01-15" } });
+    fireEvent.click(screen.getByRole("button", { name: "Zapisz decyzję" }));
+    await waitFor(() => expect(api.post).toHaveBeenLastCalledWith("/consultant/orders/1/resolve/", { decision: "REWORK", note: "Poprawka uszczelki", rework_date: "2099-01-15" }));
 });

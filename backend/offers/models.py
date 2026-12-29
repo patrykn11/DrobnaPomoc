@@ -84,6 +84,10 @@ class Visit(models.Model):
         COMPLETED = "COMPLETED", "Zakończona"
         CANCELLED = "CANCELLED", "Anulowana"
 
+    class Resolution(models.TextChoices):
+        CLOSED = "CLOSED", "Zlecenie zamknięte"
+        REWORK = "REWORK", "Zlecono poprawkę"
+
     offer = models.ForeignKey(
         Offer,
         on_delete=models.PROTECT,
@@ -145,6 +149,28 @@ class Visit(models.Model):
         blank=True,
         verbose_name="Zdjęcie do reklamacji",
     )
+    # Decyzja konsultanta po P1 = Nie lub P2 = Nie (WU-29): zamknięcie albo poprawka
+    resolution = models.CharField(
+        max_length=20,
+        choices=Resolution.choices,
+        blank=True,
+        default="",
+        verbose_name="Rozstrzygnięcie",
+    )
+    resolution_note = models.TextField(
+        blank=True, default="", verbose_name="Uzasadnienie rozstrzygnięcia"
+    )
+    resolved_at = models.DateTimeField(
+        null=True, blank=True, default=None, verbose_name="Rozstrzygnięto"
+    )
+    resolved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        verbose_name="Rozstrzygnął",
+    )
     created_at = models.DateTimeField(auto_now_add=True, verbose_name="Utworzono")
 
     class Meta:
@@ -168,7 +194,8 @@ class Visit(models.Model):
             ),
             models.UniqueConstraint(
                 fields=["offer"],
-                condition=~models.Q(status="CANCELLED"),
+                # Jedna otwarta wizyta na ofertę; po poprawce (REWORK) dochodzi nowa
+                condition=~models.Q(status__in=["CANCELLED", "COMPLETED"]),
                 name="unique_active_visit_per_offer",
             ),
             models.CheckConstraint(
@@ -185,6 +212,11 @@ class Visit(models.Model):
             models.CheckConstraint(
                 condition=models.Q(p2_answer__isnull=True) | models.Q(p1_answer=True),
                 name="check_visit_p2_requires_p1_yes",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(resolution="", resolved_at__isnull=True)
+                | (~models.Q(resolution="") & models.Q(resolved_at__isnull=False)),
+                name="check_visit_resolution_has_timestamp",
             ),
         ]
 
