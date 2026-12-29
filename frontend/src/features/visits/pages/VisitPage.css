@@ -180,6 +180,38 @@
     overflow-wrap: anywhere;
 }
 
+.visit-payments {
+    padding: 24px 28px;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: 12px;
+}
+
+.visit-payments h2 {
+    margin: 0 0 8px;
+    font-size: 1.25rem;
+}
+
+.visit-payments ul {
+    display: grid;
+    gap: 8px;
+    margin: 12px 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.visit-payments li {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 2px 12px;
+    padding: 10px 0;
+    border-top: 1px solid var(--color-border);
+}
+
+.visit-payments small {
+    color: var(--color-muted);
+}
+
 @media (max-width: 620px) {
     .visit-page {
         padding: 24px 16px;

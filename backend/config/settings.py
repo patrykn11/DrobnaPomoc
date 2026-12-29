@@ -12,6 +12,7 @@ https://docs.djangoproject.com/en/6.1/ref/settings/
 
 import os
 from datetime import timedelta
+from decimal import Decimal
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -163,6 +164,11 @@ STATIC_URL = "static/"
 
 MEDIA_URL = "media/"
 MEDIA_ROOT = BASE_DIR / "media"
+
+
+# Rozliczenia (symulacja, WF-13)
+# TODO: stawkę ustawia administrator w ustawieniach systemu (WA)
+COMMISSION_RATE = Decimal("0.10")
 
 
 # Email

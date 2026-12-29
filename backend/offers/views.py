@@ -129,7 +129,15 @@ class StartVisitView(APIView):
 
     def post(self, request, pk):
         visit = services.start_visit(visit_id=pk, user=request.user)
-        return Response(VisitSerializer(visit).data)
+        return Response(VisitSerializer(visit, context={"request": request}).data)
+
+
+class PayCashCommissionView(APIView):
+    permission_classes = [IsContractor]
+
+    def post(self, request, pk):
+        visit = services.pay_cash_commission(visit_id=pk, user=request.user)
+        return Response(VisitSerializer(visit, context={"request": request}).data)
 
 
 class FinishVisitView(APIView):
@@ -137,7 +145,7 @@ class FinishVisitView(APIView):
 
     def post(self, request, pk):
         visit = services.finish_visit(visit_id=pk, user=request.user)
-        return Response(VisitSerializer(visit).data)
+        return Response(VisitSerializer(visit, context={"request": request}).data)
 
 
 class ConfirmVisitView(APIView):
@@ -165,7 +173,10 @@ class ReviewVisitView(APIView):
         visit = services.review_visit(
             visit_id=pk, user=request.user, **serializer.validated_data
         )
-        return Response(VisitSerializer(visit).data, status=status.HTTP_201_CREATED)
+        return Response(
+            VisitSerializer(visit, context={"request": request}).data,
+            status=status.HTTP_201_CREATED,
+        )
 
 
 class ResolveOrderIssueView(APIView):

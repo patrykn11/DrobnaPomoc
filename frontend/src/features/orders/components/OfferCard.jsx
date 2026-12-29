@@ -6,12 +6,17 @@ import {
     PAYMENT_METHOD_LABELS
 } from "../constants/orderStatus";
 
-// TODO: włączyć ONLINE po symulacji płatności (WNF-03, WS-06) - adres może się
-// ujawnić dopiero po zabezpieczeniu płatności, a tego jeszcze nie ma
+// Płatności są symulowane (WF-13, WS-06): online - blokada środków do P2,
+// gotówka - wykonawca wpłaca prowizję, zanim zobaczy adres
 const PAYMENT_OPTIONS = [
     { value: "CASH", label: PAYMENT_METHOD_LABELS.CASH },
-    { value: "ONLINE", label: `${PAYMENT_METHOD_LABELS.ONLINE} (wkrótce)`, disabled: true }
+    { value: "ONLINE", label: `${PAYMENT_METHOD_LABELS.ONLINE} (symulacja)` }
 ];
+
+const PAYMENT_NOTES = {
+    CASH: "Zapłacisz wykonawcy na miejscu, po wykonaniu pracy.",
+    ONLINE: "Pieniądze zostaną zablokowane i trafią do wykonawcy dopiero, gdy potwierdzisz, że praca została wykonana dobrze."
+};
 
 function getOfferStatusVariant(status) {
     if (status === "ACCEPTED") {
@@ -99,7 +104,7 @@ export function OfferCard({
                                         value={option.value}
                                         checked={paymentMethod === option.value}
                                         onChange={() => onPaymentMethodChange(option.value)}
-                                        disabled={accepting || option.disabled}
+                                        disabled={accepting}
                                     />
                                     {option.label}
                                 </label>
@@ -107,9 +112,14 @@ export function OfferCard({
                         </div>
                     </fieldset>
 
+                    {PAYMENT_NOTES[paymentMethod] && (
+                        <p className="confirm-panel__note">{PAYMENT_NOTES[paymentMethod]}</p>
+                    )}
+
                     <p className="confirm-panel__note">
                         Po potwierdzeniu wybierzemy tego wykonawcę, pozostałe oferty zostaną
-                        odrzucone, a wykonawca zobaczy Twój dokładny adres.
+                        odrzucone, a wykonawca zobaczy Twój dokładny adres
+                        {paymentMethod === "CASH" && " po wpłaceniu prowizji"}.
                     </p>
 
                     <div className="form-actions">

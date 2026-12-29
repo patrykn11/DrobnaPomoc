@@ -2,7 +2,9 @@ from decimal import Decimal
 
 from rest_framework import serializers
 
-from offers.models import Review, Visit
+from offers.models import Offer, Review, Visit
+from offers.serializers import ORDER_HIDDEN_UNTIL_COMMISSION, payment_rows
+from offers.services import cash_commission_due
 
 from .models import Order, ServiceCategory
 
@@ -125,6 +127,21 @@ class OrderDetailSerializer(serializers.ModelSerializer):
             return None
         return order.contractor.get_full_name().strip() or order.contractor.username
 
+    def to_representation(self, order):
+        data = super().to_representation(order)
+        request = self.context.get("request")
+        viewer_id = request.user.id if request else None
+        # Przypisany wykonawca widzi zlecenie przez OrderDetailView - przy gotówce
+        # adres, dane odbiorcy i zdjęcie dopiero po wpłacie prowizji (WU-21)
+        if viewer_id and viewer_id == order.contractor_id:
+            offer = order.offers.filter(
+                status=Offer.Status.ACCEPTED, contractor_id=viewer_id
+            ).first()
+            if offer is not None and cash_commission_due(order, offer):
+                for field in ORDER_HIDDEN_UNTIL_COMMISSION:
+                    data[field] = None
+        return data
+
     def get_can_review(self, order):
         """Ocena tylko po P2 = Tak - nie po reklamacji zamkniętej przez konsultanta."""
         if order.status != Order.Status.COMPLETED:
@@ -227,6 +244,7 @@ class ConsultantOrderSerializer(OrderDetailSerializer):
                     }
                     for visit in offer.visits.all()
                 ],
+                "payments": payment_rows(offer),
             }
             for offer in order.offers.all()
         ]

@@ -8,6 +8,7 @@ import { useAuth } from "../../auth/useAuth";
 import OffersApi from "../../offers/api/offersApi";
 import { ClientVisitConfirmation } from "../components/ClientVisitConfirmation";
 import { ContractorVisitActions } from "../components/ContractorVisitActions";
+import { PaymentsList } from "../components/PaymentsList";
 import { VisitReviewCard } from "../components/VisitReviewCard";
 import "./VisitPage.css";
 
@@ -19,6 +20,10 @@ const VISIT_STATUS_LABELS = {
 };
 
 function formatAddress(visit) {
+    // Przy gotówce API ukrywa adres przed wykonawcą do wpłaty prowizji (WU-21)
+    if (!visit.street) {
+        return `${visit.city} - pełny adres zobaczysz po wpłacie prowizji`;
+    }
     const number = visit.apartment_number
         ? `${visit.building_number}/${visit.apartment_number}`
         : visit.building_number;
@@ -281,6 +286,8 @@ export function VisitPage() {
                         </div>
                     )}
                 </dl>
+
+                <PaymentsList paymentMethod={visit.payment_method} payments={visit.payments} />
             </>
         );
     }

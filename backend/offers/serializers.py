@@ -4,6 +4,7 @@ from rest_framework import serializers
 from orders.models import Order
 
 from .models import Offer, Review, Visit
+from .services import cash_commission_due, commission_for
 
 
 class OpenOrderSerializer(serializers.ModelSerializer):
@@ -155,6 +156,32 @@ class ReviewCreateSerializer(serializers.Serializer):
     )
 
 
+HIDDEN_UNTIL_COMMISSION = (
+    "street",
+    "building_number",
+    "apartment_number",
+    "postal_code",
+    "recipient_name",
+    "recipient_phone",
+)
+# Szczegóły zlecenia mają dodatkowo zdjęcie, które może zdradzić adres (WNF-03)
+ORDER_HIDDEN_UNTIL_COMMISSION = HIDDEN_UNTIL_COMMISSION + ("photo",)
+
+
+def payment_rows(offer):
+    """Symulowane rozliczenia oferty (WF-13) - wspólny format dla API."""
+    return [
+        {
+            "id": payment.pk,
+            "kind": payment.kind,
+            "kind_label": payment.get_kind_display(),
+            "amount": str(payment.amount),
+            "created_at": payment.created_at,
+        }
+        for payment in offer.payments.all()
+    ]
+
+
 class VisitSerializer(serializers.ModelSerializer):
     """Szczegóły wizyty z kodem i pełnym adresem.
 
@@ -190,6 +217,12 @@ class VisitSerializer(serializers.ModelSerializer):
         source="offer.order.recipient_phone", read_only=True
     )
     review = serializers.SerializerMethodField()
+    payment_method = serializers.CharField(
+        source="offer.order.payment_method", read_only=True
+    )
+    payments = serializers.SerializerMethodField()
+    commission_amount = serializers.SerializerMethodField()
+    commission_due = serializers.SerializerMethodField()
 
     class Meta:
         model = Visit
@@ -222,8 +255,35 @@ class VisitSerializer(serializers.ModelSerializer):
             "recipient_name",
             "recipient_phone",
             "review",
+            "payment_method",
+            "payments",
+            "commission_amount",
+            "commission_due",
         ]
         read_only_fields = fields
+
+    def get_payments(self, visit):
+        return payment_rows(visit.offer)
+
+    def get_commission_amount(self, visit):
+        return str(commission_for(visit.offer.price))
+
+    def get_commission_due(self, visit):
+        return cash_commission_due(visit.offer.order, visit.offer)
+
+    def to_representation(self, visit):
+        data = super().to_representation(visit)
+        request = self.context.get("request")
+        # Przy gotówce wykonawca poznaje adres dopiero po wpłacie prowizji (WU-21).
+        # Ukrywamy tylko przed nim - zleceniodawca i konsultanci widzą adres.
+        # Bez requestu w kontekście ukrywamy - bezpieczniej niż odsłonić.
+        hide_from_viewer = (
+            request is None or request.user.id == visit.offer.contractor_id
+        )
+        if data["commission_due"] and hide_from_viewer:
+            for field in HIDDEN_UNTIL_COMMISSION:
+                data[field] = None
+        return data
 
     def get_contractor_name(self, visit):
         return visit.offer.contractor.get_full_name()

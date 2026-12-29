@@ -180,7 +180,7 @@ describe("OrderDetailPage", () => {
 
         fireEvent.click(screen.getAllByRole("button", { name: "Wybierz" })[0]);
         expect(api.post).not.toHaveBeenCalled();
-        expect(screen.getByLabelText("Płatność online (wkrótce)")).toBeDisabled();
+        expect(screen.getByLabelText("Płatność online (symulacja)")).toBeEnabled();
 
         fireEvent.click(screen.getByRole("button", { name: "Potwierdź wybór" }));
 
