@@ -366,17 +366,19 @@ function OrderDetail({ id }) {
                 </div>
             )}
 
-            {order.status === "COMPLETED" && (isAuthor ? visitId || order.review : order.review) && (
-                <VisitReviewCard
-                    visitId={visitId}
-                    review={order.review}
-                    contractorName={order.contractor_name}
-                    readOnly={!isAuthor}
-                    onReviewed={(updatedVisit) =>
-                        setOrder((current) => ({ ...current, review: updatedVisit.review }))
-                    }
-                />
-            )}
+            {/* Formularz oceny tylko po P2 = Tak; po reklamacji zamkniętej przez konsultanta nie */}
+            {order.status === "COMPLETED" &&
+                (order.review || (isAuthor && visitId && order.can_review)) && (
+                    <VisitReviewCard
+                        visitId={visitId}
+                        review={order.review}
+                        contractorName={order.contractor_name}
+                        readOnly={!isAuthor}
+                        onReviewed={(updatedVisit) =>
+                            setOrder((current) => ({ ...current, review: updatedVisit.review }))
+                        }
+                    />
+                )}
 
             {actionError && (
                 <div className="form-alert" role="alert">

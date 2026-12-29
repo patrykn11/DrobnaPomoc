@@ -19,7 +19,8 @@ export function ResolveIssueForm({ orderId, onResolved }) {
         setErrors({});
         setFormError("");
         const payload = { decision, note };
-        if (decision === "REWORK") payload.rework_date = reworkDate;
+        // Pusty string dałby ogólny błąd formatu daty z DRF zamiast "Podaj termin poprawki."
+        if (decision === "REWORK" && reworkDate) payload.rework_date = reworkDate;
         try {
             await api.post(`/consultant/orders/${orderId}/resolve/`, payload);
             onResolved();

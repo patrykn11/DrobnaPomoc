@@ -864,6 +864,10 @@ class ResolveOrderIssueApiTests(OffersApiTestCase):
         self.assertEqual(self.visit.resolution, Visit.Resolution.CLOSED)
         self.assertEqual(self.visit.resolution_note, "Zwrot części.")
         self.assertEqual(self.visit.resolved_by, self.consultant)
+        # Po reklamacji P2 != Tak, więc zleceniodawca nie dostaje formularza oceny
+        self.client.force_authenticate(self.client_user)
+        detail = self.client.get(reverse("order-detail", args=[self.order.id]))
+        self.assertFalse(detail.data["can_review"])
 
     def test_consultant_orders_rework_visit(self):
         services.confirm_visit(

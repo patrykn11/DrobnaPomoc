@@ -99,3 +99,17 @@ it("lets the consultant close a complaint with a note", async () => {
     await waitFor(() => expect(api.post).toHaveBeenCalledWith("/consultant/orders/1/resolve/", { decision: "CLOSED", note: "Zwrot za część" }));
     await waitFor(() => expect(api.get).toHaveBeenCalledTimes(2));
 });
+
+it("orders a rework with a date and does not send an empty date", async () => {
+    useAuth.mockReturnValue({ user: { roles: ["consultant"] } });
+    api.get.mockResolvedValue({ data: { id: 1, status: "COMPLAINT", offers: [] } });
+    api.post.mockResolvedValue({ data: { id: 1, status: "ASSIGNED" } });
+    show("/consultant/orders/1");
+    fireEvent.click(await screen.findByLabelText("Zleć poprawkę"));
+    fireEvent.change(screen.getByLabelText(/Notatka z rozstrzygnięcia/), { target: { value: "Poprawka uszczelki" } });
+    fireEvent.click(screen.getByRole("button", { name: "Zapisz decyzję" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/consultant/orders/1/resolve/", { decision: "REWORK", note: "Poprawka uszczelki" }));
+    fireEvent.change(screen.getByLabelText(/Termin poprawki/), { target: { value: "2099-01-15" } });
+    fireEvent.click(screen.getByRole("button", { name: "Zapisz decyzję" }));
+    await waitFor(() => expect(api.post).toHaveBeenLastCalledWith("/consultant/orders/1/resolve/", { decision: "REWORK", note: "Poprawka uszczelki", rework_date: "2099-01-15" }));
+});
