@@ -104,9 +104,16 @@ function PersonalDataForm({ user, onSaved }) {
                 optional
             />
             <FormField
+                id="username"
+                label="Nazwa użytkownika"
+                hint="Służy do logowania, nie można jej zmienić."
+                value={user.username}
+                readOnly
+            />
+            <FormField
                 id="email"
                 label="E-mail"
-                hint="Adresu e-mail nie można zmienić - służy do logowania."
+                hint="Adresu e-mail nie można zmienić."
                 value={user.email}
                 readOnly
             />

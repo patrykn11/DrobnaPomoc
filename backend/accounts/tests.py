@@ -360,6 +360,11 @@ class DeleteAccountApiTests(APITestCase):
     def test_delete_anonymizes_user_and_blocks_login(self):
         self.order.status = Order.Status.CANCELLED
         self.order.save(update_fields=["status"])
+        credentials = {"username": "anna", "password": "haslo123"}
+        self.assertEqual(
+            self.client.post(reverse("login"), credentials).status_code,
+            status.HTTP_200_OK,
+        )
 
         response = self.delete_account()
 
@@ -372,9 +377,7 @@ class DeleteAccountApiTests(APITestCase):
         # Historia zleceń zostaje, ale bez danych osobowych
         self.assertTrue(Order.objects.filter(pk=self.order.pk).exists())
         self.client.force_authenticate(None)
-        login = self.client.post(
-            reverse("login"), {"email": "anna@example.com", "password": "haslo123"}
-        )
+        login = self.client.post(reverse("login"), credentials)
         self.assertEqual(login.status_code, status.HTTP_400_BAD_REQUEST)
 
     def test_delete_rejected_with_active_order_or_wrong_password(self):

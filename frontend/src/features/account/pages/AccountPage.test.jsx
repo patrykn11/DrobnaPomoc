@@ -13,7 +13,8 @@ const USER = {
     first_name: "Anna",
     last_name: "Nowak",
     phone_number: "500600700",
-    email: "anna@example.com"
+    email: "anna@example.com",
+    username: "anna"
 };
 
 afterEach(() => {
@@ -31,6 +32,7 @@ function renderPage() {
 it("saves personal data and refreshes the user", async () => {
     api.patch.mockResolvedValue({ data: {} });
     const auth = renderPage();
+    expect(screen.getByLabelText("Nazwa użytkownika")).toHaveValue("anna");
 
     fireEvent.change(screen.getByLabelText("Nazwisko"), { target: { value: "Kowalska" } });
     fireEvent.click(screen.getByRole("button", { name: "Zapisz dane" }));
