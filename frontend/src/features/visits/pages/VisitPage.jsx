@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router";
 import { getErrorMessage } from "../../../shared/api/errors";
 import "../../../shared/components/Form.css";
 import { formatDate, formatPrice } from "../../../shared/utils/format";
+import { isConsultant } from "../../auth/roles";
 import { useAuth } from "../../auth/useAuth";
 import OffersApi from "../../offers/api/offersApi";
 import { ClientVisitConfirmation } from "../components/ClientVisitConfirmation";
@@ -54,9 +55,15 @@ function getStateMessage(visit, isContractor) {
     return text ? { text } : null;
 }
 
-function getBackLink(visit, isContractor) {
+function getBackLink(visit, isContractor, isPhoneConsultant) {
     if (isContractor) {
         return { to: "/offers/my", label: "Wróć do moich ofert" };
+    }
+    if (isPhoneConsultant) {
+        return {
+            to: `/consultant/phone-orders/${visit.order}`,
+            label: "Wróć do zlecenia telefonicznego"
+        };
     }
     if (visit) {
         return { to: `/orders/${visit.order}`, label: "Wróć do zlecenia" };
@@ -99,7 +106,11 @@ export function VisitPage() {
     const loading = result.key !== requestKey;
     const { visit, error, notFound } = result;
     const isContractor = visit && user && visit.contractor === user.id;
-    const backLink = getBackLink(visit, isContractor);
+    // Przy zleceniu telefonicznym stronę ogląda konsultant w imieniu dzwoniącego (UC-05)
+    const isPhoneConsultant = Boolean(
+        visit && !isContractor && visit.order_channel === "PHONE" && isConsultant(user)
+    );
+    const backLink = getBackLink(visit, isContractor, isPhoneConsultant);
 
     function handleUpdated(updated) {
         setResult((current) => ({ ...current, visit: updated }));
@@ -122,7 +133,24 @@ export function VisitPage() {
         // Gdyby zleceniodawca podał kod pierwszy, oszust mógłby po prostu potwierdzić.
         return (
             <>
-                {!isContractor && (
+                {isPhoneConsultant && (
+                    <div className="visit-warning" role="note" aria-labelledby="visit-phone-title">
+                        <p className="visit-warning__title" id="visit-phone-title">
+                            Zlecenie telefoniczne
+                        </p>
+                        <p className="visit-warning__lead">Podyktuj ten kod osobie dzwoniącej.</p>
+                        <ol className="visit-warning__steps">
+                            <li>Poproś, żeby przy drzwiach to wykonawca podał kod.</li>
+                            <li>Niech wpuści wykonawcę tylko wtedy, gdy kod się zgadza.</li>
+                            <li>
+                                Jeśli kod się nie zgadza, niech nie otwiera drzwi i zadzwoni na
+                                infolinię.
+                            </li>
+                        </ol>
+                    </div>
+                )}
+
+                {!isContractor && !isPhoneConsultant && (
                     <div
                         className="visit-warning"
                         role="note"
@@ -154,7 +182,9 @@ export function VisitPage() {
                     <p className="visit-code__hint">
                         {isContractor
                             ? "Przy drzwiach podaj ten kod zleceniodawcy. Nie proś go o podanie kodu."
-                            : "Ten kod musi podać wykonawca."}
+                            : isPhoneConsultant
+                              ? "Kod przekazujesz telefonicznie. Przy drzwiach podaje go wykonawca."
+                              : "Ten kod musi podać wykonawca."}
                     </p>
                 </div>
             </>
@@ -190,6 +220,13 @@ export function VisitPage() {
         return (
             <>
                 {renderCode()}
+
+                {isPhoneConsultant && visit.order_status === "AWAITING_ACCEPTANCE" && (
+                    <p className="visit-closed" role="note">
+                        Zadzwoń do osoby, dla której przyjęto zlecenie, zadaj jej poniższe pytania i
+                        wpisz jej odpowiedzi.
+                    </p>
+                )}
 
                 {isContractor ? (
                     <ContractorVisitActions visit={visit} onUpdated={handleUpdated} />

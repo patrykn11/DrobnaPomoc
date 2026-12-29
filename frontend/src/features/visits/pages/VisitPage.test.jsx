@@ -11,8 +11,12 @@ vi.mock("../../../shared/api/api", () => ({
     }
 }));
 
+// Domyślnie stronę ogląda wykonawca (id 2); test konsultanta podmienia użytkownika
+const DEFAULT_USER = { id: 2 };
+const auth = vi.hoisted(() => ({ user: { id: 2 } }));
+
 vi.mock("../../auth/useAuth", () => ({
-    useAuth: () => ({ user: { id: 2 } })
+    useAuth: () => auth
 }));
 
 const VISIT = {
@@ -48,6 +52,23 @@ describe("VisitPage", () => {
     afterEach(() => {
         cleanup();
         vi.resetAllMocks();
+        auth.user = DEFAULT_USER;
+    });
+
+    it("przy zleceniu telefonicznym każe konsultantowi podyktować kod dzwoniącemu", async () => {
+        auth.user = { id: 4, roles: ["client", "consultant"] };
+        api.get.mockResolvedValueOnce({
+            data: { ...VISIT, contractor: 9, order_channel: "PHONE" }
+        });
+        renderPage();
+
+        expect(await screen.findByRole("note")).toHaveTextContent(
+            "Podyktuj ten kod osobie dzwoniącej."
+        );
+        expect(screen.queryByText(/Ważne dla Twojego bezpieczeństwa/)).toBeNull();
+        expect(
+            screen.getByRole("link", { name: "Wróć do zlecenia telefonicznego" })
+        ).toHaveAttribute("href", "/consultant/phone-orders/5");
     });
 
     it("pokazuje wykonawcy kod i pełny adres", async () => {
