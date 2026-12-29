@@ -134,6 +134,36 @@ describe("VisitPage", () => {
         );
     });
 
+    it("pozwala zleceniodawcy zgłosić, że wykonawca nie przyszedł (SC-01)", async () => {
+        const today = { ...VISIT, contractor: 9, scheduled_date: "2020-01-01" };
+        api.get.mockResolvedValueOnce({ data: today });
+        api.post.mockResolvedValueOnce({
+            data: { ...today, status: "CANCELLED", code: null, cancel_reason: "Nikt nie przyszedł" }
+        });
+        renderPage();
+
+        fireEvent.click(await screen.findByRole("button", { name: "Wykonawca nie przyszedł" }));
+        fireEvent.change(screen.getByLabelText("Powód"), {
+            target: { value: "Nikt nie przyszedł" }
+        });
+        fireEvent.click(screen.getByRole("button", { name: "Anuluj wizytę" }));
+
+        expect(await screen.findByText(/Zlecenie wróciło do wyboru wykonawcy/)).toBeInTheDocument();
+        expect(screen.getByText("Nikt nie przyszedł")).toBeInTheDocument();
+        expect(api.post).toHaveBeenCalledWith("/visits/7/cancel/", {
+            kind: "NO_SHOW",
+            reason: "Nikt nie przyszedł"
+        });
+    });
+
+    it("nie pozwala zgłosić nieobecności przed dniem wizyty", async () => {
+        api.get.mockResolvedValueOnce({ data: { ...VISIT, contractor: 9 } });
+        renderPage();
+
+        expect(await screen.findByText("Jan Kowalski")).toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: "Wykonawca nie przyszedł" })).toBeNull();
+    });
+
     it("pozwala wykonawcy rozpocząć wizytę po porównaniu kodu i ją zakończyć", async () => {
         api.get.mockResolvedValueOnce({ data: VISIT });
         api.post

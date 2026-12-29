@@ -41,6 +41,11 @@ const OffersApi = {
         return response.data;
     },
 
+    cancelVisit: async (visitId, payload) => {
+        const response = await api.post(`/visits/${visitId}/cancel/`, payload);
+        return response.data;
+    },
+
     confirmVisit: async (
         visitId,
         step,
