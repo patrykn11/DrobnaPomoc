@@ -7,6 +7,7 @@ import { getErrorMessage } from "../../../shared/api/errors";
 import { formatDate, formatPrice } from "../../../shared/utils/format";
 import { OrderStatusBadge } from "../components/OrderStatusBadge";
 import { ResolveIssueForm } from "../components/ResolveIssueForm";
+import { ContactAttempts } from "../components/ContactAttempts";
 import "./OrdersListPage.css";
 import "./ConsultantOrdersPage.css";
 
@@ -34,6 +35,7 @@ function Detail({ order, onChanged }) {
             <section className="orders-box"><h2>Wykonawca</h2><p>{order.contractor_name || "Jeszcze nie przypisano"}</p><Phone number={order.contractor_phone} /></section>
         </div>
         {issueStatuses.includes(order.status) && <ResolveIssueForm orderId={order.id} onResolved={onChanged} />}
+        <ContactAttempts order={order} onSaved={onChanged} />
         <section className="orders-box"><h2>Informacje o zleceniu</h2><Facts rows={[
             ["Kategoria", order.category_name], ["Opis", order.description],
             ["Preferowany termin", order.is_flexible_date ? "Elastyczny" : formatDate(order.requested_date)],

@@ -1,4 +1,5 @@
 import { ConsultantOrdersPage } from "../features/orders/pages/ConsultantOrdersPage";
+import { ConsultantNoResponsePage } from "../features/orders/pages/ConsultantNoResponsePage";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router";
 import { AuthProvider } from "../features/auth/AuthContext";
 import { AuthPage } from "../features/auth/pages/AuthPage";
@@ -44,6 +45,10 @@ export function AppRoutes() {
                     <Route element={<ConsultantRoute />}>
                         <Route path="/consultant/orders" element={<ConsultantOrdersPage />} />
                         <Route path="/consultant/orders/:id" element={<ConsultantOrdersPage />} />
+                        <Route
+                            path="/consultant/no-response"
+                            element={<ConsultantNoResponsePage />}
+                        />
                         <Route
                             path="/consultant/phone-orders"
                             element={<ConsultantPhoneOrdersPage />}

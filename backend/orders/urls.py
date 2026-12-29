@@ -4,6 +4,8 @@ from .views import (
     CancelOrderView,
     ConsultantOrderDetailView,
     ConsultantOrderListView,
+    ContactAttemptCreateView,
+    NoResponseQueueView,
     OrderDetailView,
     OrderListCreateView,
     PhoneOrderListCreateView,
@@ -20,6 +22,16 @@ urlpatterns = [
         "consultant/orders/<int:pk>/",
         ConsultantOrderDetailView.as_view(),
         name="consultant-order-detail",
+    ),
+    path(
+        "consultant/orders/<int:pk>/contact-attempts/",
+        ContactAttemptCreateView.as_view(),
+        name="consultant-contact-attempt",
+    ),
+    path(
+        "consultant/no-response/",
+        NoResponseQueueView.as_view(),
+        name="consultant-no-response",
     ),
     path(
         "categories/",

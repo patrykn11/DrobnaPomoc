@@ -170,6 +170,10 @@ MEDIA_ROOT = BASE_DIR / "media"
 # TODO: stawkę ustawia administrator w ustawieniach systemu (WA)
 COMMISSION_RATE = Decimal("0.10")
 
+# Po tylu godzinach bez odpowiedzi na P1/P2 zlecenie trafia do kolejki konsultanta
+# (WF-12); dokumentacja nie podaje wartości - przyjęte założenie zespołu
+ACCEPTANCE_TIMEOUT_HOURS = 48
+
 
 # Email
 # https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
