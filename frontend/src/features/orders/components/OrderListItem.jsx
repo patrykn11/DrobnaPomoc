@@ -1,10 +1,14 @@
 import { Link } from "react-router";
-import { formatOffersCount, formatOrderSchedule } from "../constants/orderStatus";
+import {
+    formatOffersCount,
+    formatOrderSchedule,
+    OFFERABLE_ORDER_STATUSES
+} from "../constants/orderStatus";
 import { OrderStatusBadge } from "./OrderStatusBadge";
 
 export function OrderListItem({ order }) {
     const offersCount = Number(order.offers_count) || 0;
-    const hasOffersToChoose = order.status === "AWAITING_OFFERS" && offersCount > 0;
+    const hasOffersToChoose = OFFERABLE_ORDER_STATUSES.has(order.status) && offersCount > 0;
     const needsConfirmation = order.status === "AWAITING_ACCEPTANCE";
     const highlightFooter = hasOffersToChoose || needsConfirmation;
     const footerText = needsConfirmation

@@ -10,6 +10,7 @@ import { OrderStatusBadge } from "../components/OrderStatusBadge";
 import {
     canCancelOrder,
     formatOrderSchedule,
+    OFFERABLE_ORDER_STATUSES,
     PAYMENT_METHOD_LABELS
 } from "../constants/orderStatus";
 import { VisitReviewCard } from "../../visits/components/VisitReviewCard";
@@ -103,7 +104,12 @@ function OrderDetail({ id }) {
 
     const visitBannerRef = useRef(null);
 
-    const isAuthor = Boolean(order && user && order.created_by === user.id);
+    // Zlecenie z aplikacji prowadzi autor, a telefoniczne - każdy konsultant (UC-05)
+    const canManage = Boolean(
+        order &&
+        user &&
+        (order.channel === "PHONE" ? isConsultant(user) : order.created_by === user.id)
+    );
     const backToPhoneOrders = Boolean(phoneOrderMatch);
     const backPath = backToPhoneOrders ? "/consultant/phone-orders" : "/orders";
     const backLabel = backToPhoneOrders ? "Wróć do zleceń telefonicznych" : "Wróć do moich zleceń";
@@ -146,7 +152,7 @@ function OrderDetail({ id }) {
     }, [id, loadAttempt]);
 
     useEffect(() => {
-        if (!isAuthor) {
+        if (!canManage) {
             return undefined;
         }
 
@@ -168,7 +174,7 @@ function OrderDetail({ id }) {
         return () => {
             active = false;
         };
-    }, [id, isAuthor, offersAttempt]);
+    }, [id, canManage, offersAttempt]);
 
     function handleRetryOrder() {
         setOrder(null);
@@ -321,8 +327,8 @@ function OrderDetail({ id }) {
     const acceptedOffer = offers?.find((offer) => offer.status === "ACCEPTED");
     const visitId = acceptedVisitId ?? acceptedOffer?.visit_id ?? null;
     const visitBanner = visitId ? getVisitBanner(order) : null;
-    const showCancelAction = isAuthor && canCancelOrder(order.status);
-    const canAcceptOffers = isAuthor && order.status === "AWAITING_OFFERS";
+    const showCancelAction = canManage && canCancelOrder(order.status);
+    const canAcceptOffers = canManage && OFFERABLE_ORDER_STATUSES.has(order.status);
 
     const detailRows = [
         ["Opis", order.description],
@@ -368,12 +374,12 @@ function OrderDetail({ id }) {
 
             {/* Formularz oceny tylko po P2 = Tak; po reklamacji zamkniętej przez konsultanta nie */}
             {order.status === "COMPLETED" &&
-                (order.review || (isAuthor && visitId && order.can_review)) && (
+                (order.review || (canManage && visitId && order.can_review)) && (
                     <VisitReviewCard
                         visitId={visitId}
                         review={order.review}
                         contractorName={order.contractor_name}
-                        readOnly={!isAuthor}
+                        readOnly={!canManage}
                         onReviewed={(updatedVisit) =>
                             setOrder((current) => ({ ...current, review: updatedVisit.review }))
                         }
@@ -455,7 +461,7 @@ function OrderDetail({ id }) {
                 )}
             </div>
 
-            {isAuthor && (
+            {canManage && (
                 <section className="order-detail__offers" aria-labelledby="order-offers-heading">
                     <h2 id="order-offers-heading">Oferty wykonawców</h2>
 
