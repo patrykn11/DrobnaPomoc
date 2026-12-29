@@ -163,6 +163,7 @@ class VisitSerializer(serializers.ModelSerializer):
 
     order = serializers.IntegerField(source="offer.order_id", read_only=True)
     order_status = serializers.CharField(source="offer.order.status", read_only=True)
+    order_channel = serializers.CharField(source="offer.order.channel", read_only=True)
     category_name = serializers.CharField(
         source="offer.order.category.name", read_only=True
     )
@@ -197,6 +198,7 @@ class VisitSerializer(serializers.ModelSerializer):
             "offer",
             "order",
             "order_status",
+            "order_channel",
             "category_name",
             "price",
             "contractor",

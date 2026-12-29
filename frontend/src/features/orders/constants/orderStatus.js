@@ -16,6 +16,9 @@ export const ORDER_STATUS_LABELS = {
 
 export const CANCELLABLE_ORDER_STATUSES = new Set(["AWAITING_OFFERS", "AWAITING_CONTRACTOR"]);
 
+// Zlecenie telefoniczne startuje jako AWAITING_CONTRACTOR i też przyjmuje oferty
+export const OFFERABLE_ORDER_STATUSES = new Set(["AWAITING_OFFERS", "AWAITING_CONTRACTOR"]);
+
 export const CLOSED_ORDER_STATUSES = new Set(["COMPLETED", "CANCELLED"]);
 
 export const OFFER_STATUS_LABELS = {
