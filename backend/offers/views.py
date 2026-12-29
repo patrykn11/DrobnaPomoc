@@ -15,6 +15,7 @@ from . import services
 from .models import Offer, Visit
 from .serializers import (
     AcceptOfferSerializer,
+    CancelVisitSerializer,
     ConfirmVisitSerializer,
     MyOfferSerializer,
     OfferCreateSerializer,
@@ -137,6 +138,20 @@ class PayCashCommissionView(APIView):
 
     def post(self, request, pk):
         visit = services.pay_cash_commission(visit_id=pk, user=request.user)
+        return Response(VisitSerializer(visit, context={"request": request}).data)
+
+
+class CancelVisitView(APIView):
+    # SC-01 zgłasza zleceniodawca/konsultant, SC-02 wykonawca - sprawdza serwis
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk):
+        serializer = CancelVisitSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        visit = services.cancel_visit(
+            visit_id=pk, user=request.user, **serializer.validated_data
+        )
         return Response(VisitSerializer(visit, context={"request": request}).data)
 
 

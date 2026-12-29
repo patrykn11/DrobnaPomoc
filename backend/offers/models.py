@@ -87,6 +87,10 @@ class Visit(models.Model):
         CLOSED = "CLOSED", "Zlecenie zamknięte"
         REWORK = "REWORK", "Zlecono poprawkę"
 
+    class CancelKind(models.TextChoices):
+        NO_SHOW = "NO_SHOW", "Wykonawca nie przyszedł"
+        CANNOT_BE_DONE = "CANNOT_BE_DONE", "Pracy nie dało się wykonać"
+
     offer = models.ForeignKey(
         Offer,
         on_delete=models.PROTECT,
@@ -123,6 +127,14 @@ class Visit(models.Model):
         blank=True,
         default="",
         verbose_name="Powód anulowania",
+    )
+    # SC-01 (nieobecność wykonawcy) albo SC-02 (pracy nie dało się wykonać)
+    cancel_kind = models.CharField(
+        max_length=20,
+        choices=CancelKind.choices,
+        blank=True,
+        default="",
+        verbose_name="Rodzaj anulowania",
     )
     # P1: czy praca została wykonana, P2: czy wykonano ją prawidłowo.
     # None = brak odpowiedzi, co nigdy nie oznacza akceptacji.
@@ -268,6 +280,7 @@ class Payment(models.Model):
         PAYOUT = "PAYOUT", "Wypłata dla wykonawcy"
         REFUND = "REFUND", "Zwrot dla zleceniodawcy"
         CASH_COMMISSION = "CASH_COMMISSION", "Prowizja wpłacona przez wykonawcę"
+        COMMISSION_REFUND = "COMMISSION_REFUND", "Zwrot prowizji dla wykonawcy"
 
     offer = models.ForeignKey(
         Offer,

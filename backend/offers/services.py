@@ -200,6 +200,64 @@ def pay_cash_commission(*, visit_id, user):
 
 
 @transaction.atomic
+def cancel_visit(*, visit_id, user, kind, reason):
+    """SC-01 i SC-02: wizyta anulowana, zlecenie wraca do wyboru wykonawcy.
+
+    Kod wizyty traci ważność razem z wizytą, a kolejna wizyta dostanie nowy.
+    Prowizja nie jest naliczana, więc zablokowane lub wpłacone środki wracają.
+    """
+    order, visit = _lock_visit_and_order(visit_id, user)
+    if kind == Visit.CancelKind.NO_SHOW:
+        if not order.is_managed_by(user):
+            raise PermissionDenied(
+                "Nieobecność wykonawcy zgłasza zleceniodawca "
+                "lub konsultant przy zleceniu telefonicznym."
+            )
+        if visit.status != Visit.Status.SCHEDULED:
+            raise ValidationError("Nieobecność można zgłosić tylko przed wizytą.")
+        if visit.scheduled_date > timezone.localdate():
+            raise ValidationError(
+                "Nieobecność można zgłosić najwcześniej w dniu wizyty."
+            )
+    else:
+        _require_contractor(visit, user)
+        if visit.status not in (Visit.Status.SCHEDULED, Visit.Status.IN_PROGRESS):
+            raise ValidationError("Tej wizyty nie można już anulować.")
+    offer = visit.offer
+    if offer.visits.exclude(pk=visit.pk).exists():
+        # Poprawka po reklamacji - prowizja już naliczona, sprawę prowadzi konsultant
+        raise ValidationError("Wizytę poprawkową rozlicza konsultant.")
+
+    visit.status = Visit.Status.CANCELLED
+    visit.cancel_kind = kind
+    visit.cancel_reason = reason.strip()
+    visit.save(update_fields=["status", "cancel_kind", "cancel_reason"])
+
+    if offer.payments.filter(kind=Payment.Kind.CLIENT_HOLD).exists():
+        _record_payment(offer, Payment.Kind.REFUND, offer.price)
+    cash_commission = offer.payments.filter(kind=Payment.Kind.CASH_COMMISSION).first()
+    if cash_commission is not None:
+        _record_payment(offer, Payment.Kind.COMMISSION_REFUND, cash_commission.amount)
+
+    # Ten wykonawca odpada, oferty odrzucone przy akceptacji wracają do wyboru
+    offer.status = Offer.Status.REJECTED
+    offer.save(update_fields=["status"])
+    Offer.objects.filter(order=order, status=Offer.Status.REJECTED).exclude(
+        pk=offer.pk
+    ).update(status=Offer.Status.SUBMITTED)
+
+    order.status = (
+        Order.Status.AWAITING_CONTRACTOR
+        if order.channel == Order.Channel.PHONE
+        else Order.Status.AWAITING_OFFERS
+    )
+    order.contractor = None
+    order.payment_method = None
+    order.save(update_fields=["status", "contractor", "payment_method", "updated_at"])
+    return visit
+
+
+@transaction.atomic
 def finish_visit(*, visit_id, user):
     order, visit = _lock_visit_and_order(visit_id, user)
     _require_contractor(visit, user)

@@ -2,6 +2,7 @@ from django.urls import path
 
 from .views import (
     AcceptOfferView,
+    CancelVisitView,
     ConfirmVisitView,
     FinishVisitView,
     MyOffersView,
@@ -33,6 +34,7 @@ urlpatterns = [
         name="visit-pay-commission",
     ),
     path("visits/<int:pk>/finish/", FinishVisitView.as_view(), name="visit-finish"),
+    path("visits/<int:pk>/cancel/", CancelVisitView.as_view(), name="visit-cancel"),
     path("visits/<int:pk>/confirm/", ConfirmVisitView.as_view(), name="visit-confirm"),
     path("visits/<int:pk>/review/", ReviewVisitView.as_view(), name="visit-review"),
     path(

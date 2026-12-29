@@ -116,6 +116,16 @@ class ConfirmVisitSerializer(serializers.Serializer):
     complaint_photo = serializers.ImageField(required=False, allow_null=True)
 
 
+class CancelVisitSerializer(serializers.Serializer):
+    kind = serializers.ChoiceField(choices=Visit.CancelKind.choices)
+    reason = serializers.CharField(max_length=2000)
+
+    def validate_reason(self, value):
+        if not value.strip():
+            raise serializers.ValidationError("Podaj powód anulowania.")
+        return value
+
+
 class ResolveIssueSerializer(serializers.Serializer):
     decision = serializers.ChoiceField(choices=Visit.Resolution.choices)
     note = serializers.CharField(max_length=2000)
@@ -241,6 +251,8 @@ class VisitSerializer(serializers.ModelSerializer):
             "status",
             "started_at",
             "finished_at",
+            "cancel_kind",
+            "cancel_reason",
             "p1_answer",
             "p1_answered_at",
             "p2_answer",
@@ -280,9 +292,14 @@ class VisitSerializer(serializers.ModelSerializer):
         hide_from_viewer = (
             request is None or request.user.id == visit.offer.contractor_id
         )
-        if data["commission_due"] and hide_from_viewer:
+        # Po anulowaniu (SC-01/SC-02) wykonawca nie potrzebuje już adresu
+        cancelled = visit.status == Visit.Status.CANCELLED
+        if (data["commission_due"] or cancelled) and hide_from_viewer:
             for field in HIDDEN_UNTIL_COMMISSION:
                 data[field] = None
+        if cancelled:
+            # Kod anulowanej wizyty jest nieważny (SC-01)
+            data["code"] = None
         return data
 
     def get_contractor_name(self, visit):
