@@ -315,7 +315,8 @@ describe("OrderDetailPage", () => {
                     status: "COMPLETED",
                     contractor: 2,
                     contractor_name: "Adam Nowak",
-                    review: null
+                    review: null,
+                    can_review: true
                 }
             })
             .mockResolvedValueOnce({
@@ -352,5 +353,20 @@ describe("OrderDetailPage", () => {
         );
         expect(await screen.findByText("5/5")).toBeInTheDocument();
         expect(screen.getByText("Świetna robota!")).toBeInTheDocument();
+    });
+
+    it("nie pokazuje oceny po reklamacji zamkniętej przez konsultanta", async () => {
+        api.get
+            .mockResolvedValueOnce({
+                data: { ...BASE_ORDER, status: "COMPLETED", review: null, can_review: false }
+            })
+            .mockResolvedValueOnce({
+                data: [{ ...SAMPLE_OFFERS[0], status: "ACCEPTED", visit_id: 99 }]
+            });
+
+        renderPage();
+
+        expect(await screen.findByRole("status", { name: "Status wizyty" })).toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: "Wyślij ocenę" })).toBeNull();
     });
 });
