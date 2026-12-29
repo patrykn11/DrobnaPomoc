@@ -1,6 +1,7 @@
 import { ConsultantOrdersPage } from "../features/orders/pages/ConsultantOrdersPage";
 import { ConsultantNoResponsePage } from "../features/orders/pages/ConsultantNoResponsePage";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router";
+import { AccountPage } from "../features/account/pages/AccountPage";
 import { AuthProvider } from "../features/auth/AuthContext";
 import { AuthPage } from "../features/auth/pages/AuthPage";
 import { HomePage } from "../features/home/pages/HomePage";
@@ -31,6 +32,7 @@ export function AppRoutes() {
                     <Route path="/orders" element={<OrdersListPage />} />
                     <Route path="/orders/new" element={<NewOrderPage />} />
                     <Route path="/orders/:id" element={<OrderDetailPage />} />
+                    <Route path="/account" element={<AccountPage />} />
                     <Route element={<ContractorRoute />}>
                         <Route path="/offers/open" element={<OpenOrdersPage />} />
                         <Route path="/offers/my" element={<MyOffersPage />} />

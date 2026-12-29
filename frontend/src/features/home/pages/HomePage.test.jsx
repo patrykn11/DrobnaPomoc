@@ -86,10 +86,13 @@ describe("HomePage", () => {
         ).toBeInTheDocument();
     });
 
-    it("renders consultant phone call button", () => {
+    it("renders consultant phone call link", () => {
         renderHomePage();
 
-        expect(screen.getByRole("button", { name: "Zadzwoń do konsultanta" })).toBeInTheDocument();
+        expect(screen.getByRole("link", { name: "Zadzwoń do konsultanta" })).toHaveAttribute(
+            "href",
+            "tel:800100200"
+        );
     });
 
     it("navigates to /orders/new when clicking primary CTA", () => {

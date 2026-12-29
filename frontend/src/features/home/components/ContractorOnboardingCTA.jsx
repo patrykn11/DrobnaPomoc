@@ -1,4 +1,5 @@
 import { Icon } from "../../../shared/components/Icons";
+import { CONSULTANT_PHONE_HREF } from "../../../shared/config/contact";
 import "./OrderCTA.css";
 
 export function ContractorOnboardingCTA({ onAction }) {
@@ -23,14 +24,10 @@ export function ContractorOnboardingCTA({ onAction }) {
                     <span>Wyślij zgłoszenie wykonawcy</span>
                 </button>
 
-                <button
-                    type="button"
-                    className="order-cta__btn order-cta__btn--phone"
-                    onClick={() => {}}
-                >
+                <a className="order-cta__btn order-cta__btn--phone" href={CONSULTANT_PHONE_HREF}>
                     <Icon name="phone" size={20} />
                     <span>Zadzwoń do konsultanta</span>
-                </button>
+                </a>
             </div>
         </section>
     );
