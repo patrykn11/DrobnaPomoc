@@ -979,6 +979,12 @@ class CashCommissionTests(OffersApiTestCase):
         self.assertTrue(before.data["commission_due"])
         self.assertEqual(before.data["commission_amount"], "15.00")
         self.assertIsNone(before.data["street"])
+        # Szczegóły zlecenia też nie zdradzają adresu przed wpłatą
+        order_url = reverse("order-detail", args=[self.order.id])
+        order_before = self.client.get(order_url)
+        self.assertEqual(order_before.status_code, status.HTTP_200_OK)
+        self.assertIsNone(order_before.data["street"])
+        self.assertIsNone(order_before.data["photo"])
         self.assertEqual(
             self.post("visit-start").status_code, status.HTTP_400_BAD_REQUEST
         )
@@ -988,6 +994,7 @@ class CashCommissionTests(OffersApiTestCase):
         self.assertEqual(paid.status_code, status.HTTP_200_OK)
         self.assertFalse(paid.data["commission_due"])
         self.assertEqual(paid.data["street"], "Puławska")
+        self.assertEqual(self.client.get(order_url).data["street"], "Puławska")
         self.assertEqual(paid.data["payments"][0]["kind"], "CASH_COMMISSION")
         self.assertEqual(self.post("visit-start").status_code, status.HTTP_200_OK)
 

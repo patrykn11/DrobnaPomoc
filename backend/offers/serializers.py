@@ -164,6 +164,8 @@ HIDDEN_UNTIL_COMMISSION = (
     "recipient_name",
     "recipient_phone",
 )
+# Szczegóły zlecenia mają dodatkowo zdjęcie, które może zdradzić adres (WNF-03)
+ORDER_HIDDEN_UNTIL_COMMISSION = HIDDEN_UNTIL_COMMISSION + ("photo",)
 
 
 def payment_rows(offer):
@@ -270,10 +272,13 @@ class VisitSerializer(serializers.ModelSerializer):
     def to_representation(self, visit):
         data = super().to_representation(visit)
         request = self.context.get("request")
-        viewer_id = request.user.id if request else None
         # Przy gotówce wykonawca poznaje adres dopiero po wpłacie prowizji (WU-21).
+        # Ukrywamy tylko przed nim - zleceniodawca i konsultanci widzą adres.
         # Bez requestu w kontekście ukrywamy - bezpieczniej niż odsłonić.
-        if data["commission_due"] and viewer_id != visit.offer.order.created_by_id:
+        hide_from_viewer = (
+            request is None or request.user.id == visit.offer.contractor_id
+        )
+        if data["commission_due"] and hide_from_viewer:
             for field in HIDDEN_UNTIL_COMMISSION:
                 data[field] = None
         return data
