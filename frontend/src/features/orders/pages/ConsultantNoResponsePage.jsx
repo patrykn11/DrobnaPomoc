@@ -18,6 +18,21 @@ function waitingFor(since) {
     return `${Math.floor(hours / 24)} dni`;
 }
 
+function ContactLine({ order }) {
+    // Przy zleceniu telefonicznym created_by to konsultant, który je przyjął -
+    // dzwonimy do osoby dzwoniącej (odbiorcy), nie do niego
+    const isPhone = order.channel === "PHONE";
+    const name = isPhone ? order.recipient_name : order.client_name;
+    const phone = isPhone ? order.recipient_phone : order.client_phone;
+
+    return (
+        <p className="no-response__phone">
+            {isPhone && "Zgłaszający telefonicznie: "}
+            {name} {phone ? <a href={`tel:${phone}`}>{phone}</a> : "Brak numeru telefonu"}
+        </p>
+    );
+}
+
 /** Kolejka zleceń bez odpowiedzi na P1/P2 (WF-12, WU-30). */
 export function ConsultantNoResponsePage() {
     const [orders, setOrders] = useState(null);
@@ -77,15 +92,8 @@ export function ConsultantNoResponsePage() {
                                 Czeka od {waitingFor(order.waiting_since)} na odpowiedź:{" "}
                                 {STEP_LABELS[order.awaiting_step]}
                             </p>
-                            <p className="no-response__phone">
-                                {order.client_name}{" "}
-                                {order.client_phone ? (
-                                    <a href={`tel:${order.client_phone}`}>{order.client_phone}</a>
-                                ) : (
-                                    "Brak numeru telefonu"
-                                )}
-                            </p>
-                            {order.recipient_phone && (
+                            <ContactLine order={order} />
+                            {order.channel !== "PHONE" && order.recipient_phone && (
                                 <p>
                                     Odbiorca: {order.recipient_name}{" "}
                                     <a href={`tel:${order.recipient_phone}`}>

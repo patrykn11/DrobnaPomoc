@@ -864,6 +864,10 @@ class ResolveOrderIssueApiTests(OffersApiTestCase):
         self.assertEqual(self.visit.resolution, Visit.Resolution.CLOSED)
         self.assertEqual(self.visit.resolution_note, "Zwrot części.")
         self.assertEqual(self.visit.resolved_by, self.consultant)
+        # Po reklamacji P2 != Tak, więc zleceniodawca nie dostaje formularza oceny
+        self.client.force_authenticate(self.client_user)
+        detail = self.client.get(reverse("order-detail", args=[self.order.id]))
+        self.assertFalse(detail.data["can_review"])
 
     def test_consultant_orders_rework_visit(self):
         services.confirm_visit(
@@ -975,6 +979,12 @@ class CashCommissionTests(OffersApiTestCase):
         self.assertTrue(before.data["commission_due"])
         self.assertEqual(before.data["commission_amount"], "15.00")
         self.assertIsNone(before.data["street"])
+        # Szczegóły zlecenia też nie zdradzają adresu przed wpłatą
+        order_url = reverse("order-detail", args=[self.order.id])
+        order_before = self.client.get(order_url)
+        self.assertEqual(order_before.status_code, status.HTTP_200_OK)
+        self.assertIsNone(order_before.data["street"])
+        self.assertIsNone(order_before.data["photo"])
         self.assertEqual(
             self.post("visit-start").status_code, status.HTTP_400_BAD_REQUEST
         )
@@ -984,6 +994,7 @@ class CashCommissionTests(OffersApiTestCase):
         self.assertEqual(paid.status_code, status.HTTP_200_OK)
         self.assertFalse(paid.data["commission_due"])
         self.assertEqual(paid.data["street"], "Puławska")
+        self.assertEqual(self.client.get(order_url).data["street"], "Puławska")
         self.assertEqual(paid.data["payments"][0]["kind"], "CASH_COMMISSION")
         self.assertEqual(self.post("visit-start").status_code, status.HTTP_200_OK)
 

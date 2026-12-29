@@ -2,8 +2,9 @@ from decimal import Decimal
 
 from rest_framework import serializers
 
-from offers.models import Review, Visit
-from offers.serializers import payment_rows
+from offers.models import Offer, Review, Visit
+from offers.serializers import ORDER_HIDDEN_UNTIL_COMMISSION, payment_rows
+from offers.services import cash_commission_due
 
 from .models import ContactAttempt, Order, ServiceCategory
 
@@ -86,6 +87,7 @@ class OrderDetailSerializer(serializers.ModelSerializer):
     category_name = serializers.CharField(source="category.name", read_only=True)
     contractor_name = serializers.SerializerMethodField()
     review = serializers.SerializerMethodField()
+    can_review = serializers.SerializerMethodField()
 
     class Meta:
         model = Order
@@ -114,6 +116,7 @@ class OrderDetailSerializer(serializers.ModelSerializer):
             "contractor_name",
             "status",
             "review",
+            "can_review",
             "created_at",
             "updated_at",
         ]
@@ -123,6 +126,33 @@ class OrderDetailSerializer(serializers.ModelSerializer):
         if order.contractor is None:
             return None
         return order.contractor.get_full_name().strip() or order.contractor.username
+
+    def to_representation(self, order):
+        data = super().to_representation(order)
+        request = self.context.get("request")
+        viewer_id = request.user.id if request else None
+        # Przypisany wykonawca widzi zlecenie przez OrderDetailView - przy gotówce
+        # adres, dane odbiorcy i zdjęcie dopiero po wpłacie prowizji (WU-21)
+        if viewer_id and viewer_id == order.contractor_id:
+            offer = order.offers.filter(
+                status=Offer.Status.ACCEPTED, contractor_id=viewer_id
+            ).first()
+            if offer is not None and cash_commission_due(order, offer):
+                for field in ORDER_HIDDEN_UNTIL_COMMISSION:
+                    data[field] = None
+        return data
+
+    def get_can_review(self, order):
+        """Ocena tylko po P2 = Tak - nie po reklamacji zamkniętej przez konsultanta."""
+        if order.status != Order.Status.COMPLETED:
+            return False
+        if hasattr(order, "accepted_offers"):
+            return any(
+                visit.p2_answer is True
+                for offer in order.accepted_offers
+                for visit in offer.active_visits
+            )
+        return Visit.objects.filter(offer__order=order, p2_answer=True).exists()
 
     def get_review(self, order):
         if order.status != Order.Status.COMPLETED:

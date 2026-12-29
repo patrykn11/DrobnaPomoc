@@ -24,6 +24,21 @@ it("lists orders waiting for P1/P2 with a clickable phone number", async () => {
                 awaiting_step: "P2",
                 attempts_count: 0,
                 last_attempt_at: null
+            },
+            {
+                // Zlecenie telefoniczne: created_by to konsultant, dzwonimy do odbiorcy
+                id: 5,
+                channel: "PHONE",
+                category_name: "Zakupy",
+                city: "Kraków",
+                client_name: "Konsultant Testowy",
+                client_phone: "111222333",
+                recipient_name: "Jan Dzwoniący",
+                recipient_phone: "600100200",
+                waiting_since: threeDaysAgo,
+                awaiting_step: "P1",
+                attempts_count: 1,
+                last_attempt_at: threeDaysAgo
             }
         ]
     });
@@ -42,5 +57,10 @@ it("lists orders waiting for P1/P2 with a clickable phone number", async () => {
         screen.getByText(/Czeka od 3 dni na odpowiedź: czy praca została wykonana prawidłowo/)
     ).toBeInTheDocument();
     expect(screen.getByText("Próby kontaktu: 0")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "600100200" })).toHaveAttribute(
+        "href",
+        "tel:600100200"
+    );
+    expect(screen.queryByRole("link", { name: "111222333" })).toBeNull();
     expect(api.get).toHaveBeenCalledWith("/consultant/no-response/");
 });

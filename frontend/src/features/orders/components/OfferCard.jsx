@@ -118,7 +118,8 @@ export function OfferCard({
 
                     <p className="confirm-panel__note">
                         Po potwierdzeniu wybierzemy tego wykonawcę, pozostałe oferty zostaną
-                        odrzucone, a wykonawca zobaczy Twój dokładny adres.
+                        odrzucone, a wykonawca zobaczy Twój dokładny adres
+                        {paymentMethod === "CASH" && " po wpłaceniu prowizji"}.
                     </p>
 
                     <div className="form-actions">
