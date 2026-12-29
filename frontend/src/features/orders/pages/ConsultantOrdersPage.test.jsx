@@ -124,3 +124,15 @@ it("orders a rework with a date and does not send an empty date", async () => {
     fireEvent.click(screen.getByRole("button", { name: "Zapisz decyzję" }));
     await waitFor(() => expect(api.post).toHaveBeenLastCalledWith("/consultant/orders/1/resolve/", { decision: "REWORK", note: "Poprawka uszczelki", rework_date: "2099-01-15" }));
 });
+
+it("settles partial work with an agreed amount", async () => {
+    useAuth.mockReturnValue({ user: { roles: ["consultant"] } });
+    api.get.mockResolvedValue({ data: { id: 1, status: "COMPLAINT", offers: [] } });
+    api.post.mockResolvedValue({ data: { id: 1, status: "COMPLETED" } });
+    show("/consultant/orders/1");
+    fireEvent.click(await screen.findByLabelText("Wykonano częściowo"));
+    fireEvent.change(screen.getByLabelText(/Uzgodniona kwota/), { target: { value: "100" } });
+    fireEvent.change(screen.getByLabelText(/Notatka z rozstrzygnięcia/), { target: { value: "Jeden kran z dwóch" } });
+    fireEvent.click(screen.getByRole("button", { name: "Zapisz decyzję" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/consultant/orders/1/resolve/", { decision: "PARTIAL", note: "Jeden kran z dwóch", agreed_amount: "100" }));
+});

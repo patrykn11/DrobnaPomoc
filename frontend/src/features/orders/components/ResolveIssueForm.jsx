@@ -4,11 +4,18 @@ import { getErrorMessage, getFieldErrors } from "../../../shared/api/errors";
 import { FormField } from "../../../shared/components/FormField";
 import { todayIso } from "../../../shared/utils/date";
 
+const DECISIONS = [
+    ["CLOSED", "Zamknij zlecenie"],
+    ["REWORK", "Zleć poprawkę"],
+    ["PARTIAL", "Wykonano częściowo"]
+];
+
 /** Konsultant rozpatruje wyjaśnienie (P1 = Nie) albo reklamację (P2 = Nie). */
 export function ResolveIssueForm({ orderId, onResolved }) {
     const [decision, setDecision] = useState("CLOSED");
     const [note, setNote] = useState("");
     const [reworkDate, setReworkDate] = useState("");
+    const [agreedAmount, setAgreedAmount] = useState("");
     const [errors, setErrors] = useState({});
     const [formError, setFormError] = useState("");
     const [submitting, setSubmitting] = useState(false);
@@ -21,6 +28,7 @@ export function ResolveIssueForm({ orderId, onResolved }) {
         const payload = { decision, note };
         // Pusty string dałby ogólny błąd formatu daty z DRF zamiast "Podaj termin poprawki."
         if (decision === "REWORK" && reworkDate) payload.rework_date = reworkDate;
+        if (decision === "PARTIAL" && agreedAmount) payload.agreed_amount = agreedAmount;
         try {
             await api.post(`/consultant/orders/${orderId}/resolve/`, payload);
             onResolved();
@@ -45,25 +53,31 @@ export function ResolveIssueForm({ orderId, onResolved }) {
             )}
             <fieldset className="resolve-issue__choices">
                 <legend>Decyzja</legend>
-                <label>
-                    <input
-                        type="radio"
-                        name="decision"
-                        checked={decision === "CLOSED"}
-                        onChange={() => setDecision("CLOSED")}
-                    />
-                    Zamknij zlecenie
-                </label>
-                <label>
-                    <input
-                        type="radio"
-                        name="decision"
-                        checked={decision === "REWORK"}
-                        onChange={() => setDecision("REWORK")}
-                    />
-                    Zleć poprawkę
-                </label>
+                {DECISIONS.map(([value, label]) => (
+                    <label key={value}>
+                        <input
+                            type="radio"
+                            name="decision"
+                            checked={decision === value}
+                            onChange={() => setDecision(value)}
+                        />
+                        {label}
+                    </label>
+                ))}
             </fieldset>
+            {decision === "PARTIAL" && (
+                <FormField
+                    id="agreed-amount"
+                    label="Uzgodniona kwota (zł)"
+                    hint="Mniej niż cena oferty. Obniżka zapisze się jako korekta rozliczenia, prowizja się nie zmienia."
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    value={agreedAmount}
+                    onChange={(event) => setAgreedAmount(event.target.value)}
+                    error={errors.agreed_amount}
+                />
+            )}
             {decision === "REWORK" && (
                 <FormField
                     id="rework-date"
@@ -80,7 +94,11 @@ export function ResolveIssueForm({ orderId, onResolved }) {
                 as="textarea"
                 id="resolution-note"
                 label="Notatka z rozstrzygnięcia"
-                hint="Opisz, co ustalono ze zleceniodawcą i wykonawcą."
+                hint={
+                    decision === "PARTIAL"
+                        ? "Opisz, jaki zakres pracy został wykonany."
+                        : "Opisz, co ustalono ze zleceniodawcą i wykonawcą."
+                }
                 rows={4}
                 maxLength={2000}
                 value={note}

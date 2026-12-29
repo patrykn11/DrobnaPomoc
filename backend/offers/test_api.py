@@ -982,6 +982,53 @@ class ResolveOrderIssueApiTests(OffersApiTestCase):
         self.order.refresh_from_db()
         self.assertEqual(self.order.status, Order.Status.IN_PROGRESS)
 
+    def complain(self):
+        services.confirm_visit(
+            visit_id=self.visit.id,
+            user=self.client_user,
+            step="P2",
+            answer=False,
+            complaint_description="Wymieniono tylko jeden kran z dwóch",
+        )
+
+    def test_partial_work_settles_agreed_amount(self):
+        self.complain()
+
+        response = self.resolve(
+            {
+                "decision": "PARTIAL",
+                "note": "Jeden kran z dwóch",
+                "agreed_amount": "100",
+            }
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, Order.Status.COMPLETED)
+        payments = self.visit.offer.payments.order_by("pk")
+        # Prowizja raz, od ceny 150 zł; obniżka 50 zł osobno; wypłata 100 - 15
+        self.assertEqual(
+            [(p.kind, str(p.amount)) for p in payments],
+            [
+                ("CLIENT_HOLD", "150.00"),
+                ("COMMISSION", "15.00"),
+                ("ADJUSTMENT", "50.00"),
+                ("PAYOUT", "85.00"),
+            ],
+        )
+
+    def test_partial_rejects_amount_not_below_price(self):
+        self.complain()
+
+        response = self.resolve(
+            {"decision": "PARTIAL", "note": "Jeden kran", "agreed_amount": "150"}
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("agreed_amount", response.data)
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, Order.Status.COMPLAINT)
+
     def test_rejects_order_without_issue_and_non_consultant(self):
         payload = {"decision": "CLOSED", "note": "Zamykam"}
 

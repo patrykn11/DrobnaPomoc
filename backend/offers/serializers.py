@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from django.utils import timezone
 from rest_framework import serializers
 
@@ -130,6 +132,9 @@ class ResolveIssueSerializer(serializers.Serializer):
     decision = serializers.ChoiceField(choices=Visit.Resolution.choices)
     note = serializers.CharField(max_length=2000)
     rework_date = serializers.DateField(required=False)
+    agreed_amount = serializers.DecimalField(
+        max_digits=10, decimal_places=2, min_value=Decimal("0.01"), required=False
+    )
 
     def validate_note(self, value):
         if not value.strip():
@@ -149,6 +154,13 @@ class ResolveIssueSerializer(serializers.Serializer):
                 )
         else:
             attrs.pop("rework_date", None)
+        if attrs["decision"] == Visit.Resolution.PARTIAL:
+            if attrs.get("agreed_amount") is None:
+                raise serializers.ValidationError(
+                    {"agreed_amount": "Podaj uzgodnioną kwotę."}
+                )
+        else:
+            attrs.pop("agreed_amount", None)
         return attrs
 
 

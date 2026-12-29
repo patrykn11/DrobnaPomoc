@@ -86,6 +86,7 @@ class Visit(models.Model):
     class Resolution(models.TextChoices):
         CLOSED = "CLOSED", "Zlecenie zamknięte"
         REWORK = "REWORK", "Zlecono poprawkę"
+        PARTIAL = "PARTIAL", "Wykonano częściowo"
 
     class CancelKind(models.TextChoices):
         NO_SHOW = "NO_SHOW", "Wykonawca nie przyszedł"
@@ -170,6 +171,16 @@ class Visit(models.Model):
     )
     resolution_note = models.TextField(
         blank=True, default="", verbose_name="Uzasadnienie rozstrzygnięcia"
+    )
+    # SC-03: kwota uzgodniona przy pracy wykonanej częściowo
+    agreed_amount = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        default=None,
+        validators=[MinValueValidator(Decimal("0.01"))],
+        verbose_name="Uzgodniona kwota (zł)",
     )
     resolved_at = models.DateTimeField(
         null=True, blank=True, default=None, verbose_name="Rozstrzygnięto"
@@ -281,6 +292,7 @@ class Payment(models.Model):
         REFUND = "REFUND", "Zwrot dla zleceniodawcy"
         CASH_COMMISSION = "CASH_COMMISSION", "Prowizja wpłacona przez wykonawcę"
         COMMISSION_REFUND = "COMMISSION_REFUND", "Zwrot prowizji dla wykonawcy"
+        ADJUSTMENT = "ADJUSTMENT", "Korekta rozliczenia (obniżka ceny)"
 
     offer = models.ForeignKey(
         Offer,

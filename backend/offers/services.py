@@ -381,11 +381,14 @@ ISSUE_STATUSES = (Order.Status.UNDER_CLARIFICATION, Order.Status.COMPLAINT)
 
 
 @transaction.atomic
-def resolve_order_issue(*, order_id, user, decision, note, rework_date=None):
+def resolve_order_issue(
+    *, order_id, user, decision, note, rework_date=None, agreed_amount=None
+):
     """Konsultant rozpatruje sprawę po P1 = Nie albo P2 = Nie (WU-29, UC-07 2a/3a).
 
     Rozstrzygnięcie zapisujemy na wizycie, której dotyczy zgłoszenie.
-    CLOSED zamyka zlecenie, REWORK tworzy nową wizytę tego samego wykonawcy.
+    CLOSED zamyka zlecenie, REWORK tworzy nową wizytę tego samego wykonawcy,
+    PARTIAL zamyka zlecenie z obniżoną, uzgodnioną kwotą (SC-03).
     """
     # Rolę konsultanta sprawdza widok (IsConsultant)
     # Kolejność blokad jak w _lock_visit_and_order: najpierw zlecenie, potem wizyta
@@ -402,19 +405,45 @@ def resolve_order_issue(*, order_id, user, decision, note, rework_date=None):
     )
     if visit is None or visit.resolution:
         raise ValidationError("Brak wizyty, której dotyczy zgłoszenie.")
+    offer = visit.offer
+    commission = commission_for(offer.price)
+    if decision == Visit.Resolution.PARTIAL and not (
+        commission < agreed_amount < offer.price
+    ):
+        raise ValidationError(
+            {
+                "agreed_amount": f"Kwota musi być większa od prowizji ({commission} zł) "
+                f"i mniejsza od ceny oferty ({offer.price} zł)."
+            }
+        )
 
     visit.resolution = decision
     visit.resolution_note = note.strip()
+    visit.agreed_amount = agreed_amount
     visit.resolved_at = timezone.now()
     visit.resolved_by = user
     visit.save(
-        update_fields=["resolution", "resolution_note", "resolved_at", "resolved_by"]
+        update_fields=[
+            "resolution",
+            "resolution_note",
+            "agreed_amount",
+            "resolved_at",
+            "resolved_by",
+        ]
     )
 
     if decision == Visit.Resolution.REWORK:
         # Nowa wizyta dostaje nowy kod (generate_visit_code), dalej zwykłe P1/P2
-        Visit.objects.create(offer=visit.offer, scheduled_date=rework_date)
+        Visit.objects.create(offer=offer, scheduled_date=rework_date)
         order.status = Order.Status.ASSIGNED
+    elif decision == Visit.Resolution.PARTIAL:
+        # Obniżka jako osobna operacja - bez nadpisywania historii rozliczeń.
+        # Prowizja naliczana raz, od ceny oferty (SC-04); przy P1 = Nie jeszcze jej nie ma.
+        _record_payment(offer, Payment.Kind.ADJUSTMENT, offer.price - agreed_amount)
+        if order.payment_method == Order.PaymentMethod.ONLINE:
+            _settle_online(order, offer, Payment.Kind.COMMISSION)
+            _record_payment(offer, Payment.Kind.PAYOUT, agreed_amount - commission)
+        order.status = Order.Status.COMPLETED
     else:
         # Reklamacja (P1 = Tak) zamknięta - wykonawca dostaje wstrzymaną wypłatę.
         # Wyjaśnienie (P1 = Nie) zamknięte - praca niewykonana, środki wracają.
