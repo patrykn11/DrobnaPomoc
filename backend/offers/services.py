@@ -54,7 +54,7 @@ def submit_offer(*, order_id, contractor, price, proposed_date, comment=""):
 
     if order.created_by_id == contractor.id:
         raise PermissionDenied("Nie można złożyć oferty do własnego zlecenia.")
-    if order.status != Order.Status.AWAITING_OFFERS:
+    if order.status not in Order.OFFERABLE_STATUSES:
         raise ValidationError("Zlecenie nie przyjmuje już ofert.")
     if (
         Offer.objects.filter(order=order, contractor=contractor)
@@ -104,9 +104,12 @@ def accept_offer(*, offer_id, user, payment_method):
     order = Order.objects.select_for_update().get(pk=order_id)
     offer = Offer.objects.select_for_update().get(pk=offer_id)
 
-    if order.created_by_id != user.id:
-        raise PermissionDenied("Ofertę może zaakceptować tylko autor zlecenia.")
-    if order.status != Order.Status.AWAITING_OFFERS:
+    if not order.is_managed_by(user):
+        raise PermissionDenied(
+            "Ofertę może zaakceptować tylko autor zlecenia "
+            "lub konsultant przy zleceniu telefonicznym."
+        )
+    if order.status not in Order.OFFERABLE_STATUSES:
         raise ValidationError("Zlecenie ma już wybraną ofertę lub nie przyjmuje ofert.")
     if offer.status != Offer.Status.SUBMITTED:
         raise ValidationError("Można zaakceptować tylko złożoną ofertę.")
@@ -139,7 +142,7 @@ def _lock_visit_and_order(visit_id, user):
     Wizyta niewidoczna dla użytkownika daje 404, tak jak w VisitDetailView.
     """
     visible_visits = Visit.objects.filter(
-        Q(offer__order__created_by=user) | Q(offer__contractor=user)
+        Order.managed_by_q(user, prefix="offer__order__") | Q(offer__contractor=user)
     )
     order_id = get_object_or_404(
         visible_visits.values_list("offer__order_id", flat=True), pk=visit_id
@@ -222,13 +225,17 @@ def confirm_visit(
 ):
     """P1: czy praca została wykonana, P2: czy wykonano ją prawidłowo.
 
-    Odpowiada tylko zleceniodawca. Zgodnie z SC-04: "Nie" na P1 przekazuje zlecenie
-    konsultantowi do wyjaśnienia, a "Tak" na P1 i "Nie" na P2 otwiera reklamację.
+    Odpowiada zleceniodawca (przy zleceniu telefonicznym konsultant). Zgodnie z SC-04:
+    "Nie" na P1 przekazuje zlecenie konsultantowi do wyjaśnienia, a "Tak" na P1
+    i "Nie" na P2 otwiera reklamację.
     """
-    # TODO: konsultant wprowadza P1/P2 przy zleceniu telefonicznym (UC-05)
     order, visit = _lock_visit_and_order(visit_id, user)
-    if order.created_by_id != user.id:
-        raise PermissionDenied("Na P1 i P2 odpowiada tylko zleceniodawca.")
+    # Przy zleceniu telefonicznym odpowiedzi dzwoniącego wpisuje konsultant (UC-05)
+    if not order.is_managed_by(user):
+        raise PermissionDenied(
+            "Na P1 i P2 odpowiada tylko zleceniodawca "
+            "lub konsultant przy zleceniu telefonicznym."
+        )
     if (
         visit.status != Visit.Status.COMPLETED
         or order.status != Order.Status.AWAITING_ACCEPTANCE
@@ -283,8 +290,11 @@ def confirm_visit(
 def review_visit(*, visit_id, user, rating, comment=""):
     """Ocena wykonawcy (1-5) i opcjonalny komentarz po potwierdzeniu P2 = Tak (WU-12)."""
     order, visit = _lock_visit_and_order(visit_id, user)
-    if order.created_by_id != user.id:
-        raise PermissionDenied("Ocenę może wystawić tylko zleceniodawca.")
+    if not order.is_managed_by(user):
+        raise PermissionDenied(
+            "Ocenę może wystawić tylko zleceniodawca "
+            "lub konsultant przy zleceniu telefonicznym."
+        )
     if (
         visit.status != Visit.Status.COMPLETED
         or visit.p2_answer is not True
