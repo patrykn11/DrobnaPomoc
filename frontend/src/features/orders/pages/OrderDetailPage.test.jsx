@@ -231,6 +231,8 @@ describe("OrderDetailPage", () => {
                 data: {
                     ...BASE_ORDER,
                     channel: "PHONE",
+                    // Taki status backend nadaje zleceniom telefonicznym
+                    status: "AWAITING_CONTRACTOR",
                     created_by: 1
                 }
             })

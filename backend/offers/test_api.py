@@ -526,6 +526,8 @@ class PhoneOrderConsultantApiTests(OffersApiTestCase):
         self.order = self.make_order(
             created_by=self.author_consultant,
             channel=Order.Channel.PHONE,
+            # Taki status nadaje create_order zleceniom telefonicznym
+            status=Order.Status.AWAITING_CONTRACTOR,
             recipient_name="Jan Dzwoniący",
             recipient_phone="600100200",
             recipient_consent=True,
@@ -534,11 +536,20 @@ class PhoneOrderConsultantApiTests(OffersApiTestCase):
         self.offer = self.make_offer()
 
     def test_other_consultant_runs_phone_order_to_completion(self):
+        # Wykonawca widzi zlecenie telefoniczne i składa do niego ofertę
+        self.client.force_authenticate(self.other_contractor)
+        response = self.client.get(reverse("open-orders"))
+        self.assertIn(self.order.id, [item["id"] for item in response.data])
+        response = self.client.post(
+            reverse("order-offers", args=[self.order.id]), self.offer_payload()
+        )
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+
         self.client.force_authenticate(self.other_consultant)
 
         response = self.client.get(reverse("order-offers", args=[self.order.id]))
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(len(response.data), 1)
+        self.assertEqual(len(response.data), 2)
 
         response = self.client.post(
             reverse("offer-accept", args=[self.offer.id]), {"payment_method": "CASH"}
@@ -561,6 +572,13 @@ class PhoneOrderConsultantApiTests(OffersApiTestCase):
             self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.order.refresh_from_db()
         self.assertEqual(self.order.status, Order.Status.COMPLETED)
+
+        # Ocenę wystawia konsultant w imieniu dzwoniącego (review_visit)
+        response = self.client.post(
+            reverse("visit-review", args=[visit_id]), {"rating": 5}, format="json"
+        )
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(response.data["review"]["rating"], 5)
 
     def test_user_without_consultant_role_cannot_manage_phone_order(self):
         self.client.force_authenticate(self.client_user)

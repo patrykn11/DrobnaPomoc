@@ -17,7 +17,7 @@ def submit_offer(*, order_id, contractor, price, proposed_date, comment=""):
 
     if order.created_by_id == contractor.id:
         raise PermissionDenied("Nie można złożyć oferty do własnego zlecenia.")
-    if order.status != Order.Status.AWAITING_OFFERS:
+    if order.status not in Order.OFFERABLE_STATUSES:
         raise ValidationError("Zlecenie nie przyjmuje już ofert.")
     if (
         Offer.objects.filter(order=order, contractor=contractor)
@@ -72,7 +72,7 @@ def accept_offer(*, offer_id, user, payment_method):
             "Ofertę może zaakceptować tylko autor zlecenia "
             "lub konsultant przy zleceniu telefonicznym."
         )
-    if order.status != Order.Status.AWAITING_OFFERS:
+    if order.status not in Order.OFFERABLE_STATUSES:
         raise ValidationError("Zlecenie ma już wybraną ofertę lub nie przyjmuje ofert.")
     if offer.status != Offer.Status.SUBMITTED:
         raise ValidationError("Można zaakceptować tylko złożoną ofertę.")

@@ -10,6 +10,7 @@ import { OrderStatusBadge } from "../components/OrderStatusBadge";
 import {
     canCancelOrder,
     formatOrderSchedule,
+    OFFERABLE_ORDER_STATUSES,
     PAYMENT_METHOD_LABELS
 } from "../constants/orderStatus";
 import { VisitReviewCard } from "../../visits/components/VisitReviewCard";
@@ -327,7 +328,7 @@ function OrderDetail({ id }) {
     const visitId = acceptedVisitId ?? acceptedOffer?.visit_id ?? null;
     const visitBanner = visitId ? getVisitBanner(order) : null;
     const showCancelAction = canManage && canCancelOrder(order.status);
-    const canAcceptOffers = canManage && order.status === "AWAITING_OFFERS";
+    const canAcceptOffers = canManage && OFFERABLE_ORDER_STATUSES.has(order.status);
 
     const detailRows = [
         ["Opis", order.description],

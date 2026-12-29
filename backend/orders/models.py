@@ -71,6 +71,10 @@ class Order(models.Model):
         COMPLETED = "COMPLETED", "Zakończone"
         CANCELLED = "CANCELLED", "Anulowane"
 
+    # Zlecenie telefoniczne startuje jako "Oczekuje na wykonawcę" - konsultant szuka
+    # wykonawcy, więc też przyjmuje oferty, tak jak zlecenie z aplikacji
+    OFFERABLE_STATUSES = (Status.AWAITING_OFFERS, Status.AWAITING_CONTRACTOR)
+
     class Channel(models.TextChoices):
         WEB = "WEB", "Aplikacja"
         PHONE = "PHONE", "Telefon"

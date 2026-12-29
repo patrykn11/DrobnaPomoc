@@ -44,7 +44,7 @@ class OpenOrdersView(ListAPIView):
             order=OuterRef("pk"), contractor=self.request.user
         ).exclude(status=Offer.Status.WITHDRAWN)
         return (
-            Order.objects.filter(status=Order.Status.AWAITING_OFFERS)
+            Order.objects.filter(status__in=Order.OFFERABLE_STATUSES)
             .exclude(created_by=self.request.user)
             .exclude(Exists(my_active_offer))
             .select_related("category")
