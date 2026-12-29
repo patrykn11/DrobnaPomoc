@@ -46,5 +46,8 @@ jobs:
         run: >-
           uv export --locked --no-dev --no-emit-project --no-hashes
           --output-file requirements-audit.txt
+      # CVE-2026-137940 (Pillow ImageMath): brak wydanej poprawki, a projekt nie używa
+      # ImageMath (Pillow służy tylko do zdjęć w ImageField). Usunąć --ignore-vuln,
+      # gdy pojawi się poprawiona wersja Pillow.
       - name: Audit Python dependencies
-        run: uvx pip-audit --requirement requirements-audit.txt
+        run: uvx pip-audit --requirement requirements-audit.txt --ignore-vuln CVE-2026-137940
