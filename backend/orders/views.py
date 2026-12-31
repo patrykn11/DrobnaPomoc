@@ -2,6 +2,7 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.db.models import Count, OuterRef, Prefetch, Q, Subquery
+from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.generics import ListAPIView, RetrieveAPIView
@@ -15,7 +16,7 @@ from accounts.permissions import IsConsultant
 from offers.models import Offer, Visit
 
 from . import services
-from .models import ContactAttempt, Order, ServiceCategory
+from .models import ContactAttempt, Order, SavedRecipient, ServiceCategory
 from .serializers import (
     ConsultantOrderSerializer,
     ContactAttemptCreateSerializer,
@@ -25,6 +26,7 @@ from .serializers import (
     OrderDetailSerializer,
     OrderListSerializer,
     PhoneOrderCreateSerializer,
+    SavedRecipientSerializer,
     ServiceCategorySerializer,
 )
 
@@ -235,3 +237,37 @@ class ContactAttemptCreateView(APIView):
         return Response(
             ContactAttemptSerializer(attempt).data, status=status.HTTP_201_CREATED
         )
+
+
+class SavedRecipientListCreateView(APIView):
+    """Zapisani odbiorcy zleceniodawcy zdalnego (WU-16, WF-07)."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        recipients = SavedRecipient.objects.filter(owner=request.user)
+        return Response(SavedRecipientSerializer(recipients, many=True).data)
+
+    def post(self, request):
+        serializer = SavedRecipientSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        # Ten sam odbiorca (imię + telefon) - aktualizujemy adres zamiast duplikatu
+        recipient, created = SavedRecipient.objects.update_or_create(
+            owner=request.user,
+            name=data["name"],
+            phone=data["phone"],
+            defaults=data,
+        )
+        return Response(
+            SavedRecipientSerializer(recipient).data,
+            status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
+        )
+
+
+class SavedRecipientDetailView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def delete(self, request, pk):
+        get_object_or_404(SavedRecipient, pk=pk, owner=request.user).delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)

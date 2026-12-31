@@ -9,6 +9,8 @@ from .views import (
     OrderDetailView,
     OrderListCreateView,
     PhoneOrderListCreateView,
+    SavedRecipientDetailView,
+    SavedRecipientListCreateView,
     ServiceCategoryListView,
 )
 
@@ -46,4 +48,14 @@ urlpatterns = [
     ),
     path("orders/<int:pk>/", OrderDetailView.as_view(), name="order-detail"),
     path("orders/<int:pk>/cancel/", CancelOrderView.as_view(), name="order-cancel"),
+    path(
+        "recipients/",
+        SavedRecipientListCreateView.as_view(),
+        name="saved-recipient-list",
+    ),
+    path(
+        "recipients/<int:pk>/",
+        SavedRecipientDetailView.as_view(),
+        name="saved-recipient-detail",
+    ),
 ]

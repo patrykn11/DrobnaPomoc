@@ -32,6 +32,9 @@ def delete_account(*, user):
         status=Offer.Status.WITHDRAWN
     )
 
+    # Zapisani odbiorcy to dane osób trzecich - usuwamy je razem z kontem (WU-16)
+    user.saved_recipients.all().delete()
+
     # TODO: adresy i dane odbiorców w zakończonych zleceniach (osobna decyzja RODO)
     user.username = f"usuniety-{user.pk}"
     user.email = f"usuniety-{user.pk}@drobnapomoc.invalid"

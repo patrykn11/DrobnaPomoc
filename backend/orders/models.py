@@ -274,3 +274,48 @@ class ContactAttempt(models.Model):
 
     def __str__(self) -> str:
         return f"{self.get_outcome_display()} - zlecenie #{self.order_id}"
+
+
+class SavedRecipient(models.Model):
+    """Odbiorca zapisany przez zleceniodawcę zdalnego do kolejnych zleceń (WU-16).
+
+    Zgody odbiorcy nie zapisujemy - przy każdym zleceniu trzeba ją potwierdzić (WU-13).
+    """
+
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="saved_recipients",
+        verbose_name="Właściciel",
+    )
+    name = models.CharField(max_length=150, verbose_name="Imię i nazwisko")
+    phone = models.CharField(
+        max_length=20,
+        validators=[RegexValidator(r"^\+?[0-9]{9,15}$")],
+        verbose_name="Telefon",
+    )
+    street = models.CharField(max_length=150, verbose_name="Ulica")
+    building_number = models.CharField(max_length=10, verbose_name="Numer budynku")
+    apartment_number = models.CharField(
+        max_length=10, blank=True, default="", verbose_name="Numer lokalu"
+    )
+    postal_code = models.CharField(
+        max_length=6,
+        validators=[RegexValidator(r"^\d{2}-\d{3}$")],
+        verbose_name="Kod pocztowy",
+    )
+    city = models.CharField(max_length=100, verbose_name="Miasto")
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="Utworzono")
+
+    class Meta:
+        verbose_name = "Zapisany odbiorca"
+        verbose_name_plural = "Zapisani odbiorcy"
+        ordering = ["name"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["owner", "name", "phone"], name="unique_saved_recipient"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.name} ({self.city})"

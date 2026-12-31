@@ -12,9 +12,10 @@ from PIL import Image
 from rest_framework import status
 from rest_framework.test import APITestCase
 
+from accounts.services import delete_account
 from offers.models import Offer
 
-from .models import Order, ServiceCategory
+from .models import Order, SavedRecipient, ServiceCategory
 
 User = get_user_model()
 
@@ -437,3 +438,51 @@ class CancelOrderApiTests(OrdersApiTestCase):
         self.client.force_authenticate(self.client_user)
         response = self.client.post(reverse("order-cancel", args=[999999]))
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+
+class SavedRecipientApiTests(OrdersApiTestCase):
+    """WU-16: zleceniodawca zdalny zapisuje odbiorców do kolejnych zleceń."""
+
+    def payload(self, **overrides):
+        data = {
+            "name": "Maria Nowak",
+            "phone": "600100200",
+            "street": "Puławska",
+            "building_number": "15",
+            "apartment_number": "4",
+            "postal_code": "02-515",
+            "city": "Warszawa",
+        }
+        data.update(overrides)
+        return data
+
+    def test_saves_and_lists_own_recipients_without_duplicates(self):
+        SavedRecipient.objects.create(owner=self.other_user, **self.payload())
+        self.client.force_authenticate(self.client_user)
+        url = reverse("saved-recipient-list")
+
+        created = self.client.post(url, self.payload(), format="json")
+        # Ten sam odbiorca drugi raz - nowy adres zamiast duplikatu
+        updated = self.client.post(
+            url, self.payload(street="Marszałkowska"), format="json"
+        )
+
+        self.assertEqual(created.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(updated.status_code, status.HTTP_200_OK)
+        listed = self.client.get(url).data
+        self.assertEqual(len(listed), 1)
+        self.assertEqual(listed[0]["street"], "Marszałkowska")
+
+    def test_cannot_delete_foreign_recipient_and_account_deletion_removes_them(self):
+        foreign = SavedRecipient.objects.create(owner=self.other_user, **self.payload())
+        SavedRecipient.objects.create(owner=self.client_user, **self.payload())
+        self.client.force_authenticate(self.client_user)
+
+        response = self.client.delete(
+            reverse("saved-recipient-detail", args=[foreign.id])
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+        delete_account(user=self.client_user)
+        self.assertFalse(SavedRecipient.objects.filter(owner=self.client_user).exists())
+        self.assertTrue(SavedRecipient.objects.filter(pk=foreign.pk).exists())
