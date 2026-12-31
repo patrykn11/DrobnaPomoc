@@ -1,7 +1,16 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import api from "../../../shared/api/api";
+import { AuthContext } from "../../auth/context";
 import { AdminPage } from "./AdminPage";
+
+function renderAdmin(currentUser = { id: 99, username: "admin", roles: ["admin"] }) {
+    return render(
+        <AuthContext.Provider value={{ user: currentUser }}>
+            <AdminPage />
+        </AuthContext.Provider>
+    );
+}
 
 vi.mock("../../../shared/api/api", () => ({
     default: {
@@ -43,7 +52,7 @@ describe("AdminPage", () => {
         mockInitialLoad();
         api.patch.mockResolvedValueOnce({ data: { commission_percent: "15.00" } });
 
-        render(<AdminPage />);
+        renderAdmin();
 
         const input = await screen.findByLabelText("Prowizja platformy (%)");
         expect(input).toHaveValue(10);
@@ -71,7 +80,7 @@ describe("AdminPage", () => {
             }
         });
 
-        render(<AdminPage />);
+        renderAdmin();
         await screen.findByText("Hydraulika");
 
         fireEvent.change(screen.getByLabelText("Nazwa kategorii"), {
@@ -112,5 +121,101 @@ describe("AdminPage", () => {
         expect(api.patch).toHaveBeenCalledWith("/admin/categories/1/", {
             is_active: false
         });
+    });
+
+    it("pozwala nadawać role, zablokować konto z powodem i je odblokować", async () => {
+        api.get.mockImplementation((url) => {
+            if (url === "/admin/settings/") {
+                return Promise.resolve({ data: { commission_percent: "10.00" } });
+            }
+            if (url === "/admin/categories/") {
+                return Promise.resolve({ data: [] });
+            }
+            if (url === "/admin/users/") {
+                return Promise.resolve({
+                    data: [
+                        {
+                            id: 2,
+                            username: "jan",
+                            email: "jan@demo.drobnapomoc.pl",
+                            first_name: "Jan",
+                            last_name: "Nowak",
+                            phone_number: "+48500000002",
+                            roles: ["client", "contractor"],
+                            is_blocked: false,
+                            blocked_reason: ""
+                        }
+                    ]
+                });
+            }
+            return Promise.reject(new Error(`Unexpected GET ${url}`));
+        });
+
+        renderAdmin();
+        fireEvent.click(screen.getByRole("button", { name: "Użytkownicy i role" }));
+
+        const userCard = (await screen.findByText("Jan Nowak")).closest("li");
+
+        api.patch.mockResolvedValueOnce({
+            data: {
+                id: 2,
+                username: "jan",
+                email: "jan@demo.drobnapomoc.pl",
+                first_name: "Jan",
+                last_name: "Nowak",
+                phone_number: "+48500000002",
+                roles: ["client", "contractor", "consultant"],
+                is_blocked: false,
+                blocked_reason: ""
+            }
+        });
+        fireEvent.click(within(userCard).getByLabelText("Konsultant"));
+        await waitFor(() =>
+            expect(within(userCard).getByLabelText("Konsultant")).toBeChecked()
+        );
+        expect(api.patch).toHaveBeenCalledWith("/admin/users/2/roles/", {
+            is_consultant: true
+        });
+
+        fireEvent.click(within(userCard).getByRole("button", { name: "Zablokuj konto" }));
+        fireEvent.change(within(userCard).getByLabelText("Powód blokady"), {
+            target: { value: "Skargi klientów" }
+        });
+        api.post.mockResolvedValueOnce({
+            data: {
+                id: 2,
+                username: "jan",
+                email: "jan@demo.drobnapomoc.pl",
+                first_name: "Jan",
+                last_name: "Nowak",
+                phone_number: "+48500000002",
+                roles: ["client", "contractor", "consultant"],
+                is_blocked: true,
+                blocked_reason: "Skargi klientów"
+            }
+        });
+        fireEvent.click(within(userCard).getByRole("button", { name: "Potwierdź blokadę" }));
+
+        expect(await within(userCard).findByText("Zablokowane")).toBeInTheDocument();
+        expect(within(userCard).getByText("Skargi klientów")).toBeInTheDocument();
+        expect(api.post).toHaveBeenCalledWith("/admin/users/2/block/", {
+            reason: "Skargi klientów"
+        });
+
+        api.post.mockResolvedValueOnce({
+            data: {
+                id: 2,
+                username: "jan",
+                email: "jan@demo.drobnapomoc.pl",
+                first_name: "Jan",
+                last_name: "Nowak",
+                phone_number: "+48500000002",
+                roles: ["client", "contractor", "consultant"],
+                is_blocked: false,
+                blocked_reason: ""
+            }
+        });
+        fireEvent.click(within(userCard).getByRole("button", { name: "Odblokuj konto" }));
+        expect(await within(userCard).findByText("Aktywne")).toBeInTheDocument();
     });
 });

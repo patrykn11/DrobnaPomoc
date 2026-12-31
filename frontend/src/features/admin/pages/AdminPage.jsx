@@ -3,6 +3,7 @@ import api from "../../../shared/api/api";
 import { getErrorMessage, getFieldErrors } from "../../../shared/api/errors";
 import { FormField } from "../../../shared/components/FormField";
 import "../../../shared/components/Form.css";
+import { useAuth } from "../../auth/useAuth";
 import "./AdminPage.css";
 
 function toNullablePrice(value) {
@@ -285,8 +286,259 @@ function CategoryRow({ category, onUpdated }) {
     );
 }
 
-/** Panel administratora: stawka prowizji i kategorie usług z widełkami (WF-20, WU-33/34). */
+function UserRow({ account, isSelf, onUpdated }) {
+    const [showBlockForm, setShowBlockForm] = useState(false);
+    const [reason, setReason] = useState("");
+    const [errors, setErrors] = useState({});
+    const [rowError, setRowError] = useState("");
+    const [saving, setSaving] = useState(false);
+
+    const fullName = [account.first_name, account.last_name].filter(Boolean).join(" ");
+    const hasConsultant = account.roles.includes("consultant");
+    const hasAdmin = account.roles.includes("admin");
+    const hasContractor = account.roles.includes("contractor");
+
+    async function runAction(request, fallback, onSuccess) {
+        setSaving(true);
+        setErrors({});
+        setRowError("");
+        try {
+            const { data } = await request();
+            onUpdated(data);
+            onSuccess?.();
+        } catch (err) {
+            const fieldErrors = getFieldErrors(err);
+            setErrors(fieldErrors);
+            if (Object.keys(fieldErrors).length === 0) {
+                setRowError(getErrorMessage(err, fallback));
+            }
+        } finally {
+            setSaving(false);
+        }
+    }
+
+    function toggleRole(field, nextValue) {
+        runAction(
+            () => api.patch(`/admin/users/${account.id}/roles/`, { [field]: nextValue }),
+            "Nie udało się zmienić roli użytkownika."
+        );
+    }
+
+    function handleBlock(event) {
+        event.preventDefault();
+        runAction(
+            () => api.post(`/admin/users/${account.id}/block/`, { reason }),
+            "Nie udało się zablokować konta.",
+            () => {
+                setShowBlockForm(false);
+                setReason("");
+            }
+        );
+    }
+
+    return (
+        <li className="admin-category-card">
+            <div className="admin-category-card__header">
+                <div>
+                    <strong>{fullName || account.username}</strong>{" "}
+                    <span className="admin-user-meta">(@{account.username})</span>
+                </div>
+                <span
+                    className={`admin-badge ${
+                        account.is_blocked ? "admin-badge--blocked" : "admin-badge--active"
+                    }`}
+                >
+                    {account.is_blocked ? "Zablokowane" : "Aktywne"}
+                </span>
+            </div>
+            <p className="admin-user-meta">
+                {account.email}
+                {account.phone_number ? ` · ${account.phone_number}` : ""}
+                {hasContractor ? " · Zweryfikowany wykonawca" : ""}
+            </p>
+            {rowError && (
+                <p className="form-alert" role="alert">
+                    {rowError}
+                </p>
+            )}
+            <div className="admin-roles">
+                <label>
+                    <input
+                        type="checkbox"
+                        checked={hasConsultant}
+                        disabled={saving}
+                        onChange={(event) => toggleRole("is_consultant", event.target.checked)}
+                    />
+                    Konsultant
+                </label>
+                <label>
+                    <input
+                        type="checkbox"
+                        checked={hasAdmin}
+                        disabled={saving || isSelf}
+                        onChange={(event) => toggleRole("is_admin", event.target.checked)}
+                    />
+                    Administrator{isSelf ? " (własne konto)" : ""}
+                </label>
+            </div>
+
+            {account.is_blocked ? (
+                <>
+                    <p className="admin-block-reason">
+                        <strong>Powód blokady:</strong> {account.blocked_reason}
+                    </p>
+                    <div className="form-actions">
+                        <button
+                            type="button"
+                            className="btn btn--secondary"
+                            disabled={saving}
+                            onClick={() =>
+                                runAction(
+                                    () => api.post(`/admin/users/${account.id}/unblock/`),
+                                    "Nie udało się odblokować konta."
+                                )
+                            }
+                        >
+                            Odblokuj konto
+                        </button>
+                    </div>
+                </>
+            ) : !isSelf && showBlockForm ? (
+                <form onSubmit={handleBlock} noValidate>
+                    <FormField
+                        as="textarea"
+                        id={`block-reason-${account.id}`}
+                        label="Powód blokady"
+                        hint="Użytkownik zobaczy ten powód po zalogowaniu wraz z numerem do konsultanta."
+                        rows={2}
+                        value={reason}
+                        onChange={(event) => setReason(event.target.value)}
+                        error={errors.reason}
+                    />
+                    <div className="form-actions" style={{ marginTop: "12px" }}>
+                        <button type="submit" className="btn btn--danger" disabled={saving}>
+                            Potwierdź blokadę
+                        </button>
+                        <button
+                            type="button"
+                            className="btn btn--secondary"
+                            disabled={saving}
+                            onClick={() => {
+                                setShowBlockForm(false);
+                                setErrors({});
+                            }}
+                        >
+                            Anuluj
+                        </button>
+                    </div>
+                </form>
+            ) : (
+                !isSelf && (
+                    <div className="form-actions">
+                        <button
+                            type="button"
+                            className="btn btn--secondary"
+                            disabled={saving}
+                            onClick={() => setShowBlockForm(true)}
+                        >
+                            Zablokuj konto
+                        </button>
+                    </div>
+                )
+            )}
+        </li>
+    );
+}
+
+function UsersSection() {
+    const { user: currentUser } = useAuth();
+    const [users, setUsers] = useState(null);
+    const [query, setQuery] = useState("");
+    const [error, setError] = useState("");
+    const [attempt, setAttempt] = useState(0);
+
+    useEffect(() => {
+        let active = true;
+        api.get("/admin/users/")
+            .then(({ data }) => {
+                if (active) {
+                    setUsers(data);
+                    setError("");
+                }
+            })
+            .catch((err) => {
+                if (active) {
+                    setError(getErrorMessage(err, "Nie udało się pobrać listy użytkowników."));
+                }
+            });
+        return () => {
+            active = false;
+        };
+    }, [attempt]);
+
+    if (error) {
+        return (
+            <div className="form-alert" role="alert">
+                <p>{error}</p>
+                <button
+                    type="button"
+                    className="btn btn--secondary"
+                    onClick={() => setAttempt((current) => current + 1)}
+                >
+                    Spróbuj ponownie
+                </button>
+            </div>
+        );
+    }
+
+    if (users === null) {
+        return <p role="status">Ładowanie użytkowników...</p>;
+    }
+
+    const needle = query.trim().toLowerCase();
+    const filtered = needle
+        ? users.filter((item) =>
+              [item.username, item.email, item.first_name, item.last_name, item.phone_number]
+                  .filter(Boolean)
+                  .some((field) => field.toLowerCase().includes(needle))
+          )
+        : users;
+
+    return (
+        <section className="admin-section" aria-labelledby="users-heading">
+            <h2 id="users-heading">Użytkownicy, role i blokady</h2>
+            <FormField
+                id="admin-user-search"
+                label="Szukaj użytkownika"
+                placeholder="Imię, nazwisko, login, e-mail lub telefon"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+            />
+            {filtered.length === 0 ? (
+                <p>Brak użytkowników pasujących do wyszukiwania.</p>
+            ) : (
+                <ul className="admin-category-list">
+                    {filtered.map((account) => (
+                        <UserRow
+                            key={account.id}
+                            account={account}
+                            isSelf={currentUser?.id === account.id}
+                            onUpdated={(updated) =>
+                                setUsers((prev) =>
+                                    prev.map((item) => (item.id === updated.id ? updated : item))
+                                )
+                            }
+                        />
+                    ))}
+                </ul>
+            )}
+        </section>
+    );
+}
+
+/** Panel administratora: prowizja, kategorie i widełki, role oraz blokady kont (WF-20). */
 export function AdminPage() {
+    const [tab, setTab] = useState("settings");
     const [settings, setSettings] = useState(null);
     const [categories, setCategories] = useState(null);
     const [error, setError] = useState("");
@@ -332,10 +584,33 @@ export function AdminPage() {
         <section className="admin-page">
             <header>
                 <h1>Panel administratora</h1>
-                <p>Zarządzaj stawką prowizji platformy oraz kategoriami usług i widełkami cen.</p>
+                <p>
+                    Zarządzaj stawką prowizji, kategoriami usług oraz rolami i blokadami kont.
+                </p>
             </header>
 
-            {error ? (
+            <div className="admin-tabs" role="group" aria-label="Sekcje panelu administratora">
+                <button
+                    type="button"
+                    className={`admin-tab ${tab === "settings" ? "admin-tab--active" : ""}`}
+                    aria-pressed={tab === "settings"}
+                    onClick={() => setTab("settings")}
+                >
+                    Prowizja i kategorie
+                </button>
+                <button
+                    type="button"
+                    className={`admin-tab ${tab === "users" ? "admin-tab--active" : ""}`}
+                    aria-pressed={tab === "users"}
+                    onClick={() => setTab("users")}
+                >
+                    Użytkownicy i role
+                </button>
+            </div>
+
+            {tab === "users" ? (
+                <UsersSection />
+            ) : error ? (
                 <div className="form-alert" role="alert">
                     <p>{error}</p>
                     <button

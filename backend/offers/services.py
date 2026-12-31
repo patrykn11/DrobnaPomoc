@@ -337,12 +337,19 @@ def resolve_order_issue(*, order_id, user, decision, note, rework_date=None):
         )
     visit = (
         Visit.objects.select_for_update()
-        .filter(offer__order=order, status=Visit.Status.COMPLETED)
+        .filter(
+            offer__order=order,
+            status__in=(Visit.Status.COMPLETED, Visit.Status.CANCELLED),
+        )
         .order_by("-created_at")
         .first()
     )
     if visit is None or visit.resolution:
         raise ValidationError("Brak wizyty, której dotyczy zgłoszenie.")
+    if decision == Visit.Resolution.REWORK and visit.offer.contractor.is_blocked:
+        raise ValidationError(
+            "Konto wykonawcy jest zablokowane — nie można zlecić mu poprawki."
+        )
 
     visit.resolution = decision
     visit.resolution_note = note.strip()

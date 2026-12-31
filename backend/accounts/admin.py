@@ -13,9 +13,10 @@ class CustomUserAdmin(UserAdmin):
         "first_name",
         "last_name",
         "roles_display",
+        "is_blocked",
         "is_staff",
     )
-    list_filter = ("roles", "is_staff", "is_active")
+    list_filter = ("roles", "is_blocked", "is_staff", "is_active")
     search_fields = (
         "username",
         "email",
@@ -26,6 +27,10 @@ class CustomUserAdmin(UserAdmin):
 
     fieldsets = UserAdmin.fieldsets + (
         ("Role aplikacji", {"fields": ("roles", "phone_number")}),
+        (
+            "Blokada konta",
+            {"fields": ("is_blocked", "blocked_reason", "blocked_at", "blocked_by")},
+        ),
         ("Daty profilu", {"fields": ("created_at", "updated_at")}),
     )
     readonly_fields = UserAdmin.readonly_fields + ("created_at", "updated_at")

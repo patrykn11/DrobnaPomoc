@@ -1,6 +1,8 @@
 import { Navigate, Outlet, useLocation } from "react-router";
 import { isAdmin, isConsultant, isContractor } from "../features/auth/roles";
 import { useAuth } from "../features/auth/useAuth";
+import "../shared/components/Form.css";
+import { CONSULTANT_PHONE, CONSULTANT_PHONE_HREF } from "../shared/config/contact";
 
 function Loader() {
     return (
@@ -10,8 +12,38 @@ function Loader() {
     );
 }
 
+function BlockedAccountScreen({ user, onLogout }) {
+    return (
+        <main className="blocked-screen">
+            <section className="blocked-card" role="alert">
+                <h1>Konto zostało zablokowane</h1>
+                <p>
+                    Twoje konto zostało zablokowane przez administratora. Nie masz dostępu do
+                    funkcji serwisu.
+                </p>
+                {user.blocked_reason && (
+                    <p className="blocked-card__reason">
+                        <strong>Powód blokady:</strong> {user.blocked_reason}
+                    </p>
+                )}
+                <p>
+                    W celu wyjaśnienia sprawy zadzwoń do konsultanta:{" "}
+                    <a href={CONSULTANT_PHONE_HREF}>
+                        <strong>{CONSULTANT_PHONE}</strong>
+                    </a>
+                </p>
+                <div className="form-actions">
+                    <button type="button" className="btn btn--primary" onClick={onLogout}>
+                        Wyloguj się
+                    </button>
+                </div>
+            </section>
+        </main>
+    );
+}
+
 export function ProtectedRoute() {
-    const { isAuthenticated, isLoading } = useAuth();
+    const { isAuthenticated, isLoading, user, logout } = useAuth();
     const location = useLocation();
 
     if (isLoading) {
@@ -20,6 +52,10 @@ export function ProtectedRoute() {
 
     if (!isAuthenticated) {
         return <Navigate to="/login" replace state={{ from: location }} />;
+    }
+
+    if (user?.is_blocked) {
+        return <BlockedAccountScreen user={user} onLogout={logout} />;
     }
 
     return <Outlet />;

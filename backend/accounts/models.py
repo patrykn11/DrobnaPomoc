@@ -48,10 +48,36 @@ class User(AbstractUser):
         ],
     )
     roles = models.ManyToManyField(Role, related_name="users", blank=True)
+    is_blocked = models.BooleanField(default=False, verbose_name="Zablokowany")
+    blocked_reason = models.TextField(
+        blank=True, default="", verbose_name="Powód blokady"
+    )
+    blocked_at = models.DateTimeField(
+        null=True, blank=True, default=None, verbose_name="Data blokady"
+    )
+    blocked_by = models.ForeignKey(
+        "self",
+        null=True,
+        blank=True,
+        default=None,
+        on_delete=models.SET_NULL,
+        related_name="blocked_users",
+        verbose_name="Zablokował",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     objects = UserManager()
+
+    class Meta:
+        verbose_name = "Użytkownik"
+        verbose_name_plural = "Użytkownicy"
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(is_blocked=False) | ~models.Q(blocked_reason=""),
+                name="user_blocked_requires_reason",
+            ),
+        ]
 
     def has_role(self, role_code):
         return self.roles.filter(code=role_code).exists()

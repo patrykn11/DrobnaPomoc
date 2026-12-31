@@ -8,7 +8,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from accounts.permissions import IsConsultant, IsContractor
+from accounts.permissions import IsConsultant, IsContractor, IsNotBlocked
 from orders.models import Order
 
 from . import services
@@ -75,7 +75,7 @@ class OrderOffersView(APIView):
     def get_permissions(self):
         if self.request.method == "POST":
             return [IsContractor()]
-        return [IsAuthenticated()]
+        return [IsAuthenticated(), IsNotBlocked()]
 
     def get(self, request, order_id):
         order = get_object_or_404(Order, pk=order_id)
@@ -108,8 +108,6 @@ class WithdrawOfferView(APIView):
 
 class AcceptOfferView(APIView):
     # TODO: uprawnienia ról (zleceniodawca)
-    permission_classes = [IsAuthenticated]
-
     def post(self, request, pk):
         serializer = AcceptOfferSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -150,7 +148,6 @@ class FinishVisitView(APIView):
 
 class ConfirmVisitView(APIView):
     # Zleceniodawcę albo konsultanta (zlecenie telefoniczne) sprawdza serwis
-    permission_classes = [IsAuthenticated]
     parser_classes = [MultiPartParser, FormParser, JSONParser]
 
     def post(self, request, pk):
@@ -164,8 +161,6 @@ class ConfirmVisitView(APIView):
 
 
 class ReviewVisitView(APIView):
-    permission_classes = [IsAuthenticated]
-
     def post(self, request, pk):
         serializer = ReviewCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -194,7 +189,6 @@ class ResolveOrderIssueView(APIView):
 
 class VisitDetailView(RetrieveAPIView):
     # Konsultant widzi wizyty zleceń telefonicznych, żeby podyktować kod (WU-27)
-    permission_classes = [IsAuthenticated]
     serializer_class = VisitSerializer
 
     def get_queryset(self):

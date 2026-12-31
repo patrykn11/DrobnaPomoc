@@ -1,3 +1,4 @@
+from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from rest_framework import status
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -8,9 +9,12 @@ from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from . import services
-from .models import ContractorProfile, PlatformSettings
-from .permissions import IsAdmin, IsContractor
+from .models import ContractorProfile, PlatformSettings, User
+from .permissions import IsAdmin, IsContractor, IsNotBlocked
 from .serializers import (
+    AdminUserRolesSerializer,
+    AdminUserSerializer,
+    BlockUserSerializer,
     ChangePasswordSerializer,
     ContractorProfileUpdateSerializer,
     DeleteAccountSerializer,
@@ -23,7 +27,12 @@ from .serializers import (
 
 
 class UserProfileView(APIView):
-    permission_classes = [IsAuthenticated]
+    # Zablokowany użytkownik może pobrać swój profil (powód blokady - UC-09),
+    # ale nie może usunąć konta ani wykonywać innych akcji.
+    def get_permissions(self):
+        if self.request.method == "GET":
+            return [IsAuthenticated()]
+        return [IsAuthenticated(), IsNotBlocked()]
 
     def get(self, request):
         user = request.user
@@ -101,7 +110,6 @@ class LogoutView(APIView):
 
 
 class ChangePasswordView(APIView):
-    permission_classes = [IsAuthenticated]
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "change_password"
 
@@ -120,8 +128,6 @@ class ChangePasswordView(APIView):
 
 
 class UserUpdateView(APIView):
-    permission_classes = [IsAuthenticated]
-
     def patch(self, request):
         serializer = UserUpdateSerializer(
             instance=request.user, data=request.data, partial=True
@@ -165,3 +171,60 @@ class AdminPlatformSettingsView(APIView):
         serializer.is_valid(raise_exception=True)
         serializer.save()
         return Response(serializer.data)
+
+
+class AdminUserListView(APIView):
+    permission_classes = [IsAdmin]
+
+    def get(self, request):
+        queryset = (
+            User.objects.filter(is_active=True)
+            .prefetch_related("roles")
+            .order_by("username")
+        )
+        query = request.query_params.get("q", "").strip()
+        if query:
+            queryset = queryset.filter(
+                Q(username__icontains=query)
+                | Q(email__icontains=query)
+                | Q(first_name__icontains=query)
+                | Q(last_name__icontains=query)
+                | Q(phone_number__icontains=query)
+            )
+        return Response(AdminUserSerializer(queryset, many=True).data)
+
+
+class AdminUserRolesView(APIView):
+    permission_classes = [IsAdmin]
+
+    def patch(self, request, pk):
+        serializer = AdminUserRolesSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        updated = services.update_staff_roles(
+            target_user_id=pk,
+            actor=request.user,
+            **serializer.validated_data,
+        )
+        return Response(AdminUserSerializer(updated).data)
+
+
+class AdminBlockUserView(APIView):
+    permission_classes = [IsAdmin]
+
+    def post(self, request, pk):
+        serializer = BlockUserSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        updated = services.block_user(
+            target_user_id=pk,
+            actor=request.user,
+            reason=serializer.validated_data["reason"],
+        )
+        return Response(AdminUserSerializer(updated).data)
+
+
+class AdminUnblockUserView(APIView):
+    permission_classes = [IsAdmin]
+
+    def post(self, request, pk):
+        updated = services.unblock_user(target_user_id=pk)
+        return Response(AdminUserSerializer(updated).data)

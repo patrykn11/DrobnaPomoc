@@ -1,13 +1,17 @@
 from django.db import transaction
 from django.db.models import Q
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 from rest_framework_simplejwt.token_blacklist.models import (
     BlacklistedToken,
     OutstandingToken,
 )
 
-from offers.models import Offer
+from offers.models import Offer, Visit
 from orders.models import Order
+
+from .models import Role, User
 
 FINISHED_ORDER_STATUSES = (Order.Status.COMPLETED, Order.Status.CANCELLED)
 
@@ -50,3 +54,107 @@ def delete_account(*, user):
     # Wylogowanie ze wszystkich urządzeń - żaden refresh token nie da nowej sesji
     for token in OutstandingToken.objects.filter(user=user):
         BlacklistedToken.objects.get_or_create(token=token)
+
+
+@transaction.atomic
+def block_user(*, target_user_id, actor, reason):
+    """Blokada konta z powodem (WU-31, UC-09).
+
+    Zablokowany użytkownik może się zalogować (widzi powód i telefon do konsultanta),
+    ale nie może wykonywać operacji. Otwarte oferty wykonawcy są wycofywane,
+    a przypisane zlecenia trafiają do wyjaśnienia przez konsultanta.
+    """
+    target_user = get_object_or_404(
+        User.objects.select_for_update(), pk=target_user_id, is_active=True
+    )
+    if target_user.id == actor.id:
+        raise ValidationError("Nie możesz zablokować własnego konta.")
+
+    cleaned_reason = reason.strip()
+    if not cleaned_reason:
+        raise ValidationError({"reason": "Podaj powód blokady konta."})
+
+    target_user.is_blocked = True
+    target_user.blocked_reason = cleaned_reason
+    target_user.blocked_at = timezone.now()
+    target_user.blocked_by = actor
+    target_user.save(
+        update_fields=[
+            "is_blocked",
+            "blocked_reason",
+            "blocked_at",
+            "blocked_by",
+            "updated_at",
+        ]
+    )
+
+    Offer.objects.filter(contractor=target_user, status=Offer.Status.SUBMITTED).update(
+        status=Offer.Status.WITHDRAWN
+    )
+
+    assigned_orders = list(
+        Order.objects.select_for_update().filter(
+            contractor=target_user,
+            status__in=(Order.Status.ASSIGNED, Order.Status.IN_PROGRESS),
+        )
+    )
+    if assigned_orders:
+        Visit.objects.filter(
+            offer__order__in=assigned_orders,
+            status__in=(Visit.Status.SCHEDULED, Visit.Status.IN_PROGRESS),
+        ).update(
+            status=Visit.Status.CANCELLED,
+            cancel_reason="Konto wykonawcy zostało zablokowane.",
+        )
+        for order in assigned_orders:
+            order.status = Order.Status.UNDER_CLARIFICATION
+            order.save(update_fields=["status", "updated_at"])
+
+    return User.objects.prefetch_related("roles").get(pk=target_user.pk)
+
+
+@transaction.atomic
+def unblock_user(*, target_user_id):
+    """Odblokowanie konta przez administratora (WU-31)."""
+    target_user = get_object_or_404(
+        User.objects.select_for_update(), pk=target_user_id, is_active=True
+    )
+    target_user.is_blocked = False
+    target_user.blocked_reason = ""
+    target_user.blocked_at = None
+    target_user.blocked_by = None
+    target_user.save(
+        update_fields=[
+            "is_blocked",
+            "blocked_reason",
+            "blocked_at",
+            "blocked_by",
+            "updated_at",
+        ]
+    )
+    return User.objects.prefetch_related("roles").get(pk=target_user.pk)
+
+
+@transaction.atomic
+def update_staff_roles(*, target_user_id, actor, is_consultant=None, is_admin=None):
+    """Nadawanie i odbieranie ról konsultanta oraz administratora (WU-32)."""
+    target_user = get_object_or_404(
+        User.objects.select_for_update(), pk=target_user_id, is_active=True
+    )
+    if target_user.id == actor.id and is_admin is False:
+        raise ValidationError("Nie możesz odebrać sobie roli administratora.")
+
+    role_changes = (
+        (Role.Code.CONSULTANT, is_consultant),
+        (Role.Code.ADMIN, is_admin),
+    )
+    for role_code, enabled in role_changes:
+        if enabled is None:
+            continue
+        role, _ = Role.objects.get_or_create(code=role_code)
+        if enabled:
+            target_user.roles.add(role)
+        else:
+            target_user.roles.remove(role)
+
+    return User.objects.prefetch_related("roles").get(pk=target_user.pk)

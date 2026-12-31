@@ -204,6 +204,28 @@ describe("App", () => {
         ).toBeInTheDocument();
     });
 
+    it("pokazuje zablokowanemu użytkownikowi powód blokady i numer do konsultanta bez menu", async () => {
+        localStorage.setItem("accessToken", "access");
+        localStorage.setItem("refreshToken", "refresh");
+        api.get.mockResolvedValueOnce({
+            data: {
+                id: 2,
+                username: "jan",
+                roles: ["client", "contractor"],
+                is_blocked: true,
+                blocked_reason: "Naruszenie regulaminu"
+            }
+        });
+
+        renderAt(["/orders"]);
+
+        expect(
+            await screen.findByRole("heading", { name: "Konto zostało zablokowane" })
+        ).toBeInTheDocument();
+        expect(screen.getByText("Naruszenie regulaminu")).toBeInTheDocument();
+        expect(screen.queryByRole("navigation", { name: "Menu główne" })).toBeNull();
+    });
+
     it("pokazuje odpowiedni komunikat po podaniu błędnego hasła", async () => {
         vi.spyOn(console, "error").mockImplementation(() => {});
         api.post.mockRejectedValueOnce({

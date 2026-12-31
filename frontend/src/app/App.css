@@ -5,3 +5,33 @@
     color: var(--color-muted);
     background: var(--color-canvas);
 }
+
+.blocked-screen {
+    display: grid;
+    place-items: center;
+    min-height: 100vh;
+    padding: 24px;
+    background: var(--color-canvas);
+}
+
+.blocked-card {
+    display: grid;
+    gap: 16px;
+    width: 100%;
+    max-width: 560px;
+    padding: 32px;
+    background: var(--color-surface);
+    border: 2px solid #b91c1c;
+    border-radius: 14px;
+}
+
+.blocked-card h1,
+.blocked-card p {
+    margin: 0;
+}
+
+.blocked-card__reason {
+    padding: 14px 16px;
+    background: #fdecef;
+    border-radius: 8px;
+}
