@@ -2,6 +2,7 @@ import { ConsultantOrdersPage } from "../features/orders/pages/ConsultantOrdersP
 import { ConsultantNoResponsePage } from "../features/orders/pages/ConsultantNoResponsePage";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router";
 import { AccountPage } from "../features/account/pages/AccountPage";
+import { AdminPage } from "../features/admin/pages/AdminPage";
 import { AuthProvider } from "../features/auth/AuthContext";
 import { AuthPage } from "../features/auth/pages/AuthPage";
 import { HomePage } from "../features/home/pages/HomePage";
@@ -15,7 +16,13 @@ import { ConsultantVerificationPage } from "../features/verification/ConsultantV
 import { VerificationPage } from "../features/verification/VerificationPage";
 import { VisitPage } from "../features/visits/pages/VisitPage";
 import { AppLayout } from "../layouts/AppLayout";
-import { ConsultantRoute, ContractorRoute, GuestRoute, ProtectedRoute } from "./RouteGuards";
+import {
+    AdminRoute,
+    ConsultantRoute,
+    ContractorRoute,
+    GuestRoute,
+    ProtectedRoute
+} from "./RouteGuards";
 import "./App.css";
 
 export function AppRoutes() {
@@ -56,6 +63,9 @@ export function AppRoutes() {
                             element={<ConsultantPhoneOrdersPage />}
                         />
                         <Route path="/consultant/phone-orders/:id" element={<OrderDetailPage />} />
+                    </Route>
+                    <Route element={<AdminRoute />}>
+                        <Route path="/admin" element={<AdminPage />} />
                     </Route>
                 </Route>
             </Route>

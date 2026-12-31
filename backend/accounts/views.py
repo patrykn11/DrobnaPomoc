@@ -8,13 +8,14 @@ from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from . import services
-from .models import ContractorProfile
-from .permissions import IsContractor
+from .models import ContractorProfile, PlatformSettings
+from .permissions import IsAdmin, IsContractor
 from .serializers import (
     ChangePasswordSerializer,
     ContractorProfileUpdateSerializer,
     DeleteAccountSerializer,
     LoginSerializer,
+    PlatformSettingsSerializer,
     RegisterSerializer,
     UserSerializer,
     UserUpdateSerializer,
@@ -148,3 +149,19 @@ class ContractorProfileUpdateView(APIView):
         serializer_profile.save()
 
         return Response(serializer_profile.data)
+
+
+class AdminPlatformSettingsView(APIView):
+    permission_classes = [IsAdmin]
+
+    def get(self, request):
+        return Response(PlatformSettingsSerializer(PlatformSettings.load()).data)
+
+    def patch(self, request):
+        settings_obj = PlatformSettings.load()
+        serializer = PlatformSettingsSerializer(
+            instance=settings_obj, data=request.data
+        )
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(serializer.data)

@@ -1,12 +1,12 @@
 from decimal import ROUND_HALF_UP, Decimal
 
-from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied, ValidationError
 
+from accounts.models import PlatformSettings
 from orders.models import Order
 
 from .models import Offer, Payment, Review, Visit
@@ -14,9 +14,8 @@ from .models import Offer, Payment, Review, Visit
 
 def commission_for(price):
     """Prowizja platformy jest zawarta w cenie oferty i potrącana wykonawcy."""
-    return (price * settings.COMMISSION_RATE).quantize(
-        Decimal("0.01"), rounding=ROUND_HALF_UP
-    )
+    rate = PlatformSettings.get_commission_rate()
+    return (price * rate).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
 def _record_payment(offer, kind, amount):

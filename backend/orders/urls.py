@@ -1,6 +1,8 @@
 from django.urls import path
 
 from .views import (
+    AdminServiceCategoryDetailView,
+    AdminServiceCategoryListCreateView,
     CancelOrderView,
     ConsultantOrderDetailView,
     ConsultantOrderListView,
@@ -13,6 +15,16 @@ from .views import (
 )
 
 urlpatterns = [
+    path(
+        "admin/categories/",
+        AdminServiceCategoryListCreateView.as_view(),
+        name="admin-category-list",
+    ),
+    path(
+        "admin/categories/<int:pk>/",
+        AdminServiceCategoryDetailView.as_view(),
+        name="admin-category-detail",
+    ),
     path(
         "consultant/orders/",
         ConsultantOrderListView.as_view(),

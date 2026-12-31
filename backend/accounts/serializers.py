@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from django.contrib.auth import authenticate
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
@@ -12,8 +14,12 @@ class UserSerializer(serializers.ModelSerializer):
         read_only=True,
         slug_field="code",
     )
+    is_admin = serializers.SerializerMethodField()
     is_consultant = serializers.SerializerMethodField()
     is_contractor = serializers.SerializerMethodField()
+
+    def get_is_admin(self, user):
+        return user.has_role(Role.Code.ADMIN)
 
     def get_is_contractor(self, user):
         return user.has_role(Role.Code.CONTRACTOR)
@@ -31,6 +37,7 @@ class UserSerializer(serializers.ModelSerializer):
             "last_name",
             "phone_number",
             "roles",
+            "is_admin",
             "is_consultant",
             "is_contractor",
             "created_at",
@@ -156,3 +163,21 @@ class ChangePasswordSerializer(serializers.Serializer):
             ) from error
 
         return attrs
+
+
+class PlatformSettingsSerializer(serializers.Serializer):
+    commission_percent = serializers.DecimalField(
+        max_digits=4,
+        decimal_places=2,
+        min_value=Decimal("0.00"),
+        max_value=Decimal("99.00"),
+    )
+
+    def to_representation(self, instance):
+        percent = (instance.commission_rate * Decimal("100")).quantize(Decimal("0.01"))
+        return {"commission_percent": str(percent)}
+
+    def update(self, instance, validated_data):
+        instance.commission_rate = validated_data["commission_percent"] / Decimal("100")
+        instance.save(update_fields=["commission_rate", "updated_at"])
+        return instance
