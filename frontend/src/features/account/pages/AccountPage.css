@@ -38,3 +38,19 @@
 .account-danger__button:hover {
     background: #991b1b;
 }
+
+.account-recipients {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 12px;
+}
+
+.account-recipients li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}

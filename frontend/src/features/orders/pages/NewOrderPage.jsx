@@ -5,7 +5,14 @@ import "../../../shared/components/Form.css";
 import OrdersApi from "../api/ordersApi";
 import { OrderForm } from "../components/OrderForm";
 import { OrderSummary } from "../components/OrderSummary";
-import { buildOrderPayload, EMPTY_ORDER, ORDER_FIELDS, validateOrder } from "../orderForm";
+import {
+    buildOrderPayload,
+    buildRecipientPayload,
+    EMPTY_ORDER,
+    ORDER_FIELDS,
+    recipientToOrderValues,
+    validateOrder
+} from "../orderForm";
 import "./NewOrderPage.css";
 
 const HEADING_ID = "new-order-heading";
@@ -34,6 +41,8 @@ export function NewOrderPage() {
     const [categories, setCategories] = useState(null);
     const [categoriesError, setCategoriesError] = useState("");
     const [loadAttempt, setLoadAttempt] = useState(0);
+    const [recipients, setRecipients] = useState([]);
+    const [recipientNotice, setRecipientNotice] = useState("");
     const pendingFocus = useRef(null);
 
     useEffect(() => {
@@ -51,6 +60,19 @@ export function NewOrderPage() {
             active = false;
         };
     }, [loadAttempt]);
+
+    // Zapisani odbiorcy są tylko podpowiedzią - błąd nie blokuje formularza (WU-16)
+    useEffect(() => {
+        let active = true;
+
+        OrdersApi.getRecipients()
+            .then((data) => active && setRecipients(data))
+            .catch(() => {});
+
+        return () => {
+            active = false;
+        };
+    }, []);
 
     useEffect(() => {
         if (pendingFocus.current) {
@@ -74,6 +96,30 @@ export function NewOrderPage() {
         }));
     }
 
+    function handleSelectRecipient(recipientId) {
+        const recipient = recipients.find((item) => String(item.id) === recipientId);
+        if (!recipient) return;
+        const filled = recipientToOrderValues(recipient);
+        setValues((current) => ({ ...current, ...filled }));
+        setErrors((current) => ({
+            ...current,
+            ...Object.fromEntries(Object.keys(filled).map((field) => [field, undefined]))
+        }));
+    }
+
+    async function saveRecipient() {
+        try {
+            const saved = await OrdersApi.saveRecipient(buildRecipientPayload(values));
+            setRecipients((current) =>
+                [...current.filter((item) => item.id !== saved.id), saved].sort((a, b) =>
+                    a.name.localeCompare(b.name, "pl")
+                )
+            );
+        } catch {
+            setRecipientNotice("Zlecenie wysłane, ale nie udało się zapisać odbiorcy.");
+        }
+    }
+
     function handleFormSubmit(event) {
         event.preventDefault();
         const validationErrors = validateOrder(values);
@@ -93,6 +139,10 @@ export function NewOrderPage() {
 
         try {
             await OrdersApi.createOrder(buildOrderPayload(values));
+            setRecipientNotice("");
+            if (values.forSomeone && values.save_recipient) {
+                await saveRecipient();
+            }
             goTo("sent");
         } catch (error) {
             const fieldErrors = getFieldErrors(error);
@@ -127,6 +177,11 @@ export function NewOrderPage() {
         if (step === "sent") {
             return (
                 <div className="order-form__section">
+                    {recipientNotice && (
+                        <div className="form-alert" role="alert">
+                            {recipientNotice}
+                        </div>
+                    )}
                     <p>
                         Zlecenie czeka na oferty wykonawców. Gdy się pojawią, wybierzesz jedną z
                         nich w zakładce „Moje zlecenia”.
@@ -185,7 +240,9 @@ export function NewOrderPage() {
                 values={values}
                 errors={errors}
                 categories={categories}
+                recipients={recipients}
                 onChange={handleChange}
+                onSelectRecipient={handleSelectRecipient}
                 onSubmit={handleFormSubmit}
             />
         );
