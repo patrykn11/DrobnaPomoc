@@ -49,6 +49,20 @@ class Offer(models.Model):
         default=Status.SUBMITTED,
         verbose_name="Status",
     )
+    # Stawka prowizji obowiązująca w chwili akceptacji oferty - późniejsza zmiana
+    # ustawień przez administratora nie rozjeżdża rozliczeń trwającego zlecenia.
+    commission_rate = models.DecimalField(
+        max_digits=5,
+        decimal_places=4,
+        null=True,
+        blank=True,
+        default=None,
+        validators=[
+            MinValueValidator(Decimal("0.0001")),
+            MaxValueValidator(Decimal("0.9900")),
+        ],
+        verbose_name="Stawka prowizji",
+    )
     created_at = models.DateTimeField(auto_now_add=True, verbose_name="Utworzono")
 
     class Meta:

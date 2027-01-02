@@ -23,3 +23,8 @@ class IsContractor(HasRole):
 class IsConsultant(HasRole):
     message = "Ta funkcja jest dostępna tylko dla konsultantów."
     role_code = Role.Code.CONSULTANT
+
+
+class IsAdmin(HasRole):
+    message = "Ta funkcja jest dostępna tylko dla administratorów."
+    role_code = Role.Code.ADMIN

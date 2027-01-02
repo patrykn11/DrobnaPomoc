@@ -187,7 +187,42 @@ describe("App", () => {
         ).toBeInTheDocument();
         expect(screen.queryByRole("link", { name: "Otwarte zlecenia" })).toBeNull();
         expect(screen.queryByRole("link", { name: "Moje oferty" })).toBeNull();
+        expect(screen.queryByRole("link", { name: "Panel administratora" })).toBeNull();
         expect(screen.getByRole("link", { name: "Zostań wykonawcą" })).toBeInTheDocument();
+    });
+
+    it("wpuszcza tylko administratora na trasę /admin", async () => {
+        localStorage.setItem("accessToken", "access");
+        localStorage.setItem("refreshToken", "refresh");
+        api.get.mockResolvedValueOnce({
+            data: { id: 1, username: "anna", roles: ["client"] }
+        });
+
+        renderAt(["/admin"]);
+        expect(
+            await screen.findByRole("heading", { name: /Witaj/ })
+        ).toBeInTheDocument();
+
+        cleanup();
+        api.get.mockImplementation((url) => {
+            if (url === "/accounts/me/") {
+                return Promise.resolve({
+                    data: { id: 9, username: "admin", roles: ["client", "admin"] }
+                });
+            }
+            if (url === "/admin/settings/") {
+                return Promise.resolve({ data: { commission_percent: "10.00" } });
+            }
+            return Promise.resolve({ data: [] });
+        });
+
+        renderAt(["/admin"]);
+        expect(
+            await screen.findByRole("heading", { name: "Panel administratora" })
+        ).toBeInTheDocument();
+        expect(
+            screen.getByRole("link", { name: "Panel administratora" })
+        ).toBeInTheDocument();
     });
 
     it("pokazuje odpowiedni komunikat po podaniu błędnego hasła", async () => {

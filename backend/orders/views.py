@@ -2,6 +2,7 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.db.models import Count, OuterRef, Prefetch, Q, Subquery
+from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.generics import ListAPIView, RetrieveAPIView
@@ -11,12 +12,13 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from accounts.models import Role
-from accounts.permissions import IsConsultant
+from accounts.permissions import IsAdmin, IsConsultant
 from offers.models import Offer, Visit
 
 from . import services
 from .models import ContactAttempt, Order, ServiceCategory
 from .serializers import (
+    AdminServiceCategorySerializer,
     ConsultantOrderSerializer,
     ContactAttemptCreateSerializer,
     ContactAttemptSerializer,
@@ -56,6 +58,33 @@ class ServiceCategoryListView(ListAPIView):
 
     def get_queryset(self):
         return ServiceCategory.objects.filter(is_active=True)
+
+
+class AdminServiceCategoryListCreateView(APIView):
+    permission_classes = [IsAdmin]
+
+    def get(self, request):
+        categories = ServiceCategory.objects.all()
+        return Response(AdminServiceCategorySerializer(categories, many=True).data)
+
+    def post(self, request):
+        serializer = AdminServiceCategorySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(serializer.data, status=status.HTTP_201_CREATED)
+
+
+class AdminServiceCategoryDetailView(APIView):
+    permission_classes = [IsAdmin]
+
+    def patch(self, request, pk):
+        category = get_object_or_404(ServiceCategory, pk=pk)
+        serializer = AdminServiceCategorySerializer(
+            instance=category, data=request.data, partial=True
+        )
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(serializer.data)
 
 
 class OrderListCreateView(APIView):

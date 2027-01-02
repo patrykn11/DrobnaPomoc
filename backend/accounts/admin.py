@@ -1,7 +1,7 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
 
-from .models import ContractorProfile, User
+from .models import ContractorProfile, PlatformSettings, User
 
 
 @admin.register(User)
@@ -54,3 +54,14 @@ class CustomUserAdmin(UserAdmin):
 class ContractorProfileAdmin(admin.ModelAdmin):
     list_display = ("user", "city", "service_radius_km")
     search_fields = ("user__username", "user__email", "city")
+
+
+@admin.register(PlatformSettings)
+class PlatformSettingsAdmin(admin.ModelAdmin):
+    list_display = ("commission_rate", "updated_at")
+
+    def has_add_permission(self, request):
+        return not PlatformSettings.objects.exists()
+
+    def has_delete_permission(self, request, obj=None):
+        return False

@@ -25,6 +25,7 @@ PHONE_NUMBERS = {
     "marek": "+48500000003",
     "piotr": "+48500000004",
     "konsultant": "+48500000005",
+    "admin": "+48500000006",
 }
 
 USERS = [
@@ -40,6 +41,7 @@ USERS = [
     ),
     ("piotr", "Piotr", "Wiśniewski", [], "kandydat na wykonawcę (bez weryfikacji)"),
     ("konsultant", "Ewa", "Zielińska", [Role.Code.CONSULTANT], "konsultant"),
+    ("admin", "Adam", "Kamiński", [Role.Code.ADMIN], "administrator"),
 ]
 
 CONTRACTORS = {

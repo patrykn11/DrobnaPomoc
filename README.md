@@ -18,7 +18,7 @@ docker compose up -V
 
 Backend sam wykonuje migracje przy starcie.
 
-Dane demo (konta `anna`, `jan`, `marek`, `piotr`, `konsultant` i przykładowe zlecenia):
+Dane demo (konta `anna`, `jan`, `marek`, `piotr`, `konsultant`, `admin` i przykładowe zlecenia):
 
 ```bash
 docker compose exec backend python manage.py seed_demo

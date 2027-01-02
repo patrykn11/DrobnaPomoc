@@ -14,7 +14,7 @@ class SeedDemoCommandTests(TestCase):
         call_command("seed_demo", stdout=StringIO())
         call_command("seed_demo", stdout=StringIO())
 
-        self.assertEqual(User.objects.count(), 5)
+        self.assertEqual(User.objects.count(), 6)
         for user in User.objects.all():
             self.assertRegex(user.phone_number, r"^\+48[0-9]{9}$")
         self.assertTrue(User.objects.get(username="jan").has_role(Role.Code.CONTRACTOR))
@@ -27,6 +27,7 @@ class SeedDemoCommandTests(TestCase):
         self.assertTrue(
             User.objects.get(username="konsultant").has_role(Role.Code.CONSULTANT)
         )
+        self.assertTrue(User.objects.get(username="admin").has_role(Role.Code.ADMIN))
         self.assertEqual(VerificationQuestion.objects.count(), 3)
         self.assertEqual(
             Order.objects.filter(status=Order.Status.AWAITING_OFFERS).count(), 2

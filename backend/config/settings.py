@@ -166,8 +166,7 @@ MEDIA_URL = "media/"
 MEDIA_ROOT = BASE_DIR / "media"
 
 
-# Rozliczenia (symulacja, WF-13)
-# TODO: stawkę ustawia administrator w ustawieniach systemu (WA)
+# Domyślna stawka prowizji (WF-13); w czasie działania edytowana w panelu administratora
 COMMISSION_RATE = Decimal("0.10")
 
 # Po tylu godzinach bez odpowiedzi na P1/P2 zlecenie trafia do kolejki konsultanta

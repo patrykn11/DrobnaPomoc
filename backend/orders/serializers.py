@@ -16,6 +16,37 @@ class ServiceCategorySerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
+class AdminServiceCategorySerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ServiceCategory
+        fields = ["id", "name", "min_price", "max_price", "is_active"]
+        read_only_fields = ["id"]
+
+    def validate_name(self, value):
+        cleaned = value.strip()
+        if not cleaned:
+            raise serializers.ValidationError("Podaj nazwę kategorii.")
+        existing = ServiceCategory.objects.filter(name__iexact=cleaned)
+        if self.instance is not None:
+            existing = existing.exclude(pk=self.instance.pk)
+        if existing.exists():
+            raise serializers.ValidationError("Kategoria o tej nazwie już istnieje.")
+        return cleaned
+
+    def validate(self, attrs):
+        min_price = attrs.get(
+            "min_price", self.instance.min_price if self.instance else None
+        )
+        max_price = attrs.get(
+            "max_price", self.instance.max_price if self.instance else None
+        )
+        if min_price is not None and max_price is not None and max_price < min_price:
+            raise serializers.ValidationError(
+                {"max_price": "Cena maksymalna nie może być niższa od minimalnej."}
+            )
+        return attrs
+
+
 class OrderCreateSerializer(serializers.ModelSerializer):
     # Walidacja domenowa (aktywna kategoria, termin, dane odbiorcy) jest w orders/services.py.
     # Kanał zlecenia ustala backend; klient nie może przesłać go w tym serializerze.
