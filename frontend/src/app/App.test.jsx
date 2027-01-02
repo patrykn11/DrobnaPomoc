@@ -9,7 +9,8 @@ import { expireSession } from "../shared/api/session";
 vi.mock("../shared/api/api", () => ({
     default: {
         get: vi.fn(),
-        post: vi.fn()
+        post: vi.fn(),
+        delete: vi.fn()
     }
 }));
 
@@ -223,6 +224,39 @@ describe("App", () => {
         expect(
             screen.getByRole("link", { name: "Panel administratora" })
         ).toBeInTheDocument();
+    });
+
+    it("pokazuje zablokowanemu użytkownikowi powód blokady i numer do konsultanta bez menu", async () => {
+        localStorage.setItem("accessToken", "access");
+        localStorage.setItem("refreshToken", "refresh");
+        api.get.mockResolvedValueOnce({
+            data: {
+                id: 2,
+                username: "jan",
+                roles: ["client", "contractor"],
+                is_blocked: true,
+                blocked_reason: "Naruszenie regulaminu"
+            }
+        });
+
+        renderAt(["/orders"]);
+
+        expect(
+            await screen.findByRole("heading", { name: "Konto zostało zablokowane" })
+        ).toBeInTheDocument();
+        expect(screen.getByText("Naruszenie regulaminu")).toBeInTheDocument();
+        expect(screen.queryByRole("navigation", { name: "Menu główne" })).toBeNull();
+
+        api.delete.mockResolvedValueOnce({ status: 204 });
+        fireEvent.click(screen.getByRole("button", { name: "Usuń konto" }));
+        fireEvent.change(screen.getByLabelText("Podaj hasło, aby usunąć konto"), {
+            target: { value: "haslo123" }
+        });
+        fireEvent.click(screen.getByRole("button", { name: "Potwierdź usunięcie konta" }));
+        expect(await screen.findByRole("heading", { name: "Zaloguj się" })).toBeInTheDocument();
+        expect(api.delete).toHaveBeenCalledWith("/accounts/me/", {
+            data: { password: "haslo123" }
+        });
     });
 
     it("pokazuje odpowiedni komunikat po podaniu błędnego hasła", async () => {

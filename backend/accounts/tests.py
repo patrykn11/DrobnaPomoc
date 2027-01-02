@@ -12,7 +12,7 @@ from rest_framework.test import APITestCase
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken
 from rest_framework_simplejwt.tokens import RefreshToken
 
-from offers.models import Payment
+from offers.models import Offer, Payment, Visit
 from offers.services import (
     accept_offer,
     commission_for,
@@ -529,3 +529,232 @@ class AdminSettingsAndCategoriesApiTests(APITestCase):
             item["id"] for item in self.client.get(reverse("admin-category-list")).data
         ]
         self.assertIn(category_id, admin_ids)
+
+
+class AdminUsersAndBlockingApiTests(APITestCase):
+    def setUp(self):
+        cache.clear()
+        user_model = get_user_model()
+        self.admin_user = user_model.objects.create_user(
+            username="admin", email="admin@example.com", password="haslo123"
+        )
+        self.admin_user.roles.add(Role.objects.get_or_create(code=Role.Code.ADMIN)[0])
+        self.client_user = user_model.objects.create_user(
+            username="anna", email="anna@example.com", password="haslo123"
+        )
+        self.contractor = user_model.objects.create_user(
+            username="jan", email="jan@example.com", password="haslo123"
+        )
+        self.contractor.roles.add(
+            Role.objects.get_or_create(code=Role.Code.CONTRACTOR)[0]
+        )
+        self.category = ServiceCategory.objects.get(name="Hydraulika")
+
+    def make_order(self, description):
+        return Order.objects.create(
+            created_by=self.client_user,
+            category=self.category,
+            description=description,
+            requested_date=date(2027, 1, 15),
+            street="Puławska",
+            building_number="15",
+            postal_code="02-515",
+            city="Warszawa",
+        )
+
+    def test_admin_grants_and_revokes_roles_with_self_lockout_guard(self):
+        self.client.force_authenticate(self.admin_user)
+        response = self.client.patch(
+            reverse("admin-user-roles", args=[self.client_user.id]),
+            {"is_consultant": True, "is_admin": True},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertTrue(self.client_user.has_role(Role.Code.CONSULTANT))
+        self.assertTrue(self.client_user.has_role(Role.Code.ADMIN))
+
+        revoke = self.client.patch(
+            reverse("admin-user-roles", args=[self.client_user.id]),
+            {"is_consultant": False, "is_admin": False},
+            format="json",
+        )
+        self.assertEqual(revoke.status_code, status.HTTP_200_OK)
+        self.assertFalse(self.client_user.has_role(Role.Code.CONSULTANT))
+        self.assertFalse(self.client_user.has_role(Role.Code.ADMIN))
+
+        self_revoke = self.client.patch(
+            reverse("admin-user-roles", args=[self.admin_user.id]),
+            {"is_admin": False},
+            format="json",
+        )
+        self.assertEqual(self_revoke.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertTrue(self.admin_user.has_role(Role.Code.ADMIN))
+
+    def test_blocking_contractor_withdraws_offers_hands_off_orders_and_locks_api(self):
+        open_order = self.make_order("Pierwsze zlecenie")
+        assigned_order = self.make_order("Drugie zlecenie")
+        open_offer = submit_offer(
+            order_id=open_order.id,
+            contractor=self.contractor,
+            price=Decimal("120.00"),
+            proposed_date=date(2027, 1, 16),
+        )
+        accepted_offer = submit_offer(
+            order_id=assigned_order.id,
+            contractor=self.contractor,
+            price=Decimal("180.00"),
+            proposed_date=date(2027, 1, 17),
+        )
+        visit = accept_offer(
+            offer_id=accepted_offer.id,
+            user=self.client_user,
+            payment_method=Order.PaymentMethod.CASH,
+        )
+
+        self.client.force_authenticate(self.admin_user)
+        self.assertEqual(
+            self.client.post(
+                reverse("admin-user-block", args=[self.admin_user.id]),
+                {"reason": "Test"},
+                format="json",
+            ).status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+        self.assertEqual(
+            self.client.post(
+                reverse("admin-user-block", args=[self.contractor.id]),
+                {"reason": "   "},
+                format="json",
+            ).status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+        blocked = self.client.post(
+            reverse("admin-user-block", args=[self.contractor.id]),
+            {"reason": "Naruszenie regulaminu platformy"},
+            format="json",
+        )
+        self.assertEqual(blocked.status_code, status.HTTP_200_OK)
+        self.assertTrue(blocked.data["is_blocked"])
+
+        open_offer.refresh_from_db()
+        assigned_order.refresh_from_db()
+        visit.refresh_from_db()
+        self.assertEqual(open_offer.status, Offer.Status.WITHDRAWN)
+        self.assertEqual(assigned_order.status, Order.Status.UNDER_CLARIFICATION)
+        self.assertEqual(visit.status, Visit.Status.CANCELLED)
+
+        # UC-09: zablokowany użytkownik może się zalogować i pobrać powód w /me/,
+        # ale nie ma dostępu do żadnych operacji biznesowych.
+        self.client.force_authenticate(None)
+        login_res = self.client.post(
+            reverse("login"), {"username": "jan", "password": "haslo123"}
+        )
+        self.assertEqual(login_res.status_code, status.HTTP_200_OK)
+
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {login_res.data['access']}")
+        me_res = self.client.get(reverse("me"))
+        self.assertEqual(me_res.status_code, status.HTTP_200_OK)
+        self.assertTrue(me_res.data["is_blocked"])
+        self.assertEqual(
+            me_res.data["blocked_reason"], "Naruszenie regulaminu platformy"
+        )
+
+        self.assertEqual(
+            self.client.get(reverse("open-orders")).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+        self.assertEqual(
+            self.client.get(reverse("order-list-create")).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+        # Trwające zlecenie (UNDER_CLARIFICATION) nadal blokuje usunięcie konta
+        self.assertEqual(
+            self.client.delete(
+                reverse("me"), {"password": "haslo123"}, format="json"
+            ).status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+        self.client.credentials()
+
+        # Konsultant nie może zlecić poprawki zablokowanemu wykonawcy, ale może zamknąć sprawę
+        consultant = get_user_model().objects.create_user(
+            username="kons", email="kons@example.com", password="haslo123"
+        )
+        consultant.roles.add(Role.objects.get_or_create(code=Role.Code.CONSULTANT)[0])
+        self.client.force_authenticate(consultant)
+        resolve_url = reverse("consultant-order-resolve", args=[assigned_order.id])
+        self.assertEqual(
+            self.client.post(
+                resolve_url,
+                {
+                    "decision": "REWORK",
+                    "note": "Poprawka",
+                    "rework_date": "2027-01-20",
+                },
+                format="json",
+            ).status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+        self.assertEqual(
+            self.client.post(
+                resolve_url,
+                {"decision": "CLOSED", "note": "Zamknięto po blokadzie wykonawcy"},
+                format="json",
+            ).status_code,
+            status.HTTP_200_OK,
+        )
+
+        # Odblokowanie przywraca dostęp
+        self.client.force_authenticate(self.admin_user)
+        unblocked = self.client.post(
+            reverse("admin-user-unblock", args=[self.contractor.id])
+        )
+        self.assertEqual(unblocked.status_code, status.HTTP_200_OK)
+        self.assertFalse(unblocked.data["is_blocked"])
+
+        self.contractor.refresh_from_db()
+        self.client.force_authenticate(self.contractor)
+        self.assertEqual(
+            self.client.get(reverse("open-orders")).status_code, status.HTTP_200_OK
+        )
+
+    def test_blocking_client_cancels_open_orders_and_allows_account_deletion(self):
+        order = self.make_order("Zlecenie zablokowanego klienta")
+        offer = submit_offer(
+            order_id=order.id,
+            contractor=self.contractor,
+            price=Decimal("100.00"),
+            proposed_date=date(2027, 1, 16),
+        )
+        second_order = self.make_order("Drugie otwarte zlecenie")
+
+        self.client.force_authenticate(self.admin_user)
+        blocked = self.client.post(
+            reverse("admin-user-block", args=[self.client_user.id]),
+            {"reason": "Fałszywe zgłoszenia"},
+            format="json",
+        )
+        self.assertEqual(blocked.status_code, status.HTTP_200_OK)
+
+        order.refresh_from_db()
+        second_order.refresh_from_db()
+        offer.refresh_from_db()
+        self.assertEqual(order.status, Order.Status.CANCELLED)
+        self.assertEqual(second_order.status, Order.Status.CANCELLED)
+        self.assertEqual(offer.status, Offer.Status.REJECTED)
+
+        self.client.force_authenticate(self.contractor)
+        self.assertEqual(self.client.get(reverse("open-orders")).data, [])
+
+        # Zablokowany użytkownik bez aktywnych zleceń może wycofać zgodę RODO i usunąć konto
+        self.client_user.refresh_from_db()
+        self.client.force_authenticate(self.client_user)
+        deleted = self.client.delete(
+            reverse("me"), {"password": "haslo123"}, format="json"
+        )
+        self.assertEqual(deleted.status_code, status.HTTP_204_NO_CONTENT)
+        self.client_user.refresh_from_db()
+        self.assertFalse(self.client_user.is_active)
+        self.assertFalse(self.client_user.is_blocked)
+        self.assertEqual(self.client_user.blocked_reason, "")

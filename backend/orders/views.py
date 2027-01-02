@@ -7,7 +7,6 @@ from django.utils import timezone
 from rest_framework import status
 from rest_framework.generics import ListAPIView, RetrieveAPIView
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
-from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -53,7 +52,6 @@ def with_active_review(queryset):
 
 
 class ServiceCategoryListView(ListAPIView):
-    permission_classes = [IsAuthenticated]
     serializer_class = ServiceCategorySerializer
 
     def get_queryset(self):
@@ -89,7 +87,6 @@ class AdminServiceCategoryDetailView(APIView):
 
 class OrderListCreateView(APIView):
     # TODO: uprawnienia ról (zleceniodawca / konsultant)
-    permission_classes = [IsAuthenticated]
     parser_classes = [MultiPartParser, FormParser, JSONParser]
 
     def get(self, request):
@@ -152,7 +149,6 @@ class PhoneOrderListCreateView(APIView):
 
 
 class OrderDetailView(RetrieveAPIView):
-    permission_classes = [IsAuthenticated]
     serializer_class = OrderDetailSerializer
 
     def get_queryset(self):
@@ -175,8 +171,6 @@ class OrderDetailView(RetrieveAPIView):
 
 class CancelOrderView(APIView):
     # TODO: uprawnienia ról (zleceniodawca / konsultant)
-    permission_classes = [IsAuthenticated]
-
     def post(self, request, pk):
         order = services.cancel_order(order_id=pk, user=request.user)
         return Response(OrderDetailSerializer(order, context={"request": request}).data)

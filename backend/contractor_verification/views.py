@@ -11,8 +11,6 @@ from .permissions import IsConsultant
 
 
 class QuestionListView(APIView):
-    permission_classes = [IsAuthenticated]
-
     def get(self, request):
         questions = VerificationQuestion.objects.filter(is_active=True)
         serializer = verification_serializers.VerificationQuestionSerializer(
@@ -22,8 +20,6 @@ class QuestionListView(APIView):
 
 
 class MyApplicationsView(APIView):
-    permission_classes = [IsAuthenticated]
-
     def get(self, request):
         applications = (
             ContractorApplication.objects.filter(contractor=request.user)

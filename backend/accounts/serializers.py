@@ -40,6 +40,8 @@ class UserSerializer(serializers.ModelSerializer):
             "is_admin",
             "is_consultant",
             "is_contractor",
+            "is_blocked",
+            "blocked_reason",
             "created_at",
         ]
         read_only_fields = fields
@@ -181,3 +183,48 @@ class PlatformSettingsSerializer(serializers.Serializer):
         instance.commission_rate = validated_data["commission_percent"] / Decimal("100")
         instance.save(update_fields=["commission_rate", "updated_at"])
         return instance
+
+
+class AdminUserSerializer(serializers.ModelSerializer):
+    roles = serializers.SerializerMethodField()
+
+    def get_roles(self, user):
+        return [role.code for role in user.roles.all()]
+
+    class Meta:
+        model = User
+        fields = [
+            "id",
+            "username",
+            "email",
+            "first_name",
+            "last_name",
+            "phone_number",
+            "roles",
+            "is_blocked",
+            "blocked_reason",
+            "blocked_at",
+        ]
+        read_only_fields = fields
+
+
+class AdminUserRolesSerializer(serializers.Serializer):
+    is_consultant = serializers.BooleanField(required=False)
+    is_admin = serializers.BooleanField(required=False)
+
+    def validate(self, attrs):
+        if not attrs:
+            raise serializers.ValidationError(
+                "Wskaż przynajmniej jedną rolę do zmiany."
+            )
+        return attrs
+
+
+class BlockUserSerializer(serializers.Serializer):
+    reason = serializers.CharField(max_length=1000)
+
+    def validate_reason(self, value):
+        cleaned = value.strip()
+        if not cleaned:
+            raise serializers.ValidationError("Podaj powód blokady konta.")
+        return cleaned
