@@ -58,7 +58,7 @@ function Detail({ order, onChanged }) {
                     ["Zaplanowana data", formatDate(visit.scheduled_date)], ["Rozpoczęto", timestamp(visit.started_at)], ["Zakończono", timestamp(visit.finished_at)],
                     ["Czy praca została wykonana?", answer(visit.p1_answer)], ["Odpowiedź o wykonaniu", timestamp(visit.p1_answered_at)],
                     ["Czy praca została wykonana prawidłowo?", answer(visit.p2_answer)], ["Odpowiedź o jakości", timestamp(visit.p2_answered_at)], ["Powód anulowania", visit.cancel_reason], [visit.p1_answer === false ? "Wyjaśnienie niewykonania pracy" : "Opis reklamacji", visit.complaint_description], [visit.p1_answer === false ? "Zdjęcie do wyjaśnienia" : "Zdjęcie reklamacji", visit.complaint_photo && <a href={visit.complaint_photo} target="_blank" rel="noreferrer">Zobacz zdjęcie</a>],
-                    ["Rozstrzygnięcie", visit.resolution && `${visit.resolution_label} (${timestamp(visit.resolved_at)})`], ["Notatka konsultanta", visit.resolution_note]
+                    ["Rozstrzygnięcie", visit.resolution && `${visit.resolution_label} (${timestamp(visit.resolved_at)})`], ["Notatka konsultanta", visit.resolution_note], ["Uzgodniona kwota", visit.agreed_amount && formatPrice(visit.agreed_amount)]
                 ]} /></div>)}
             </article>)}
         </section>

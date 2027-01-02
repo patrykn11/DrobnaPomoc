@@ -100,6 +100,11 @@ class Visit(models.Model):
     class Resolution(models.TextChoices):
         CLOSED = "CLOSED", "Zlecenie zamknięte"
         REWORK = "REWORK", "Zlecono poprawkę"
+        PARTIAL = "PARTIAL", "Wykonano częściowo"
+
+    class CancelKind(models.TextChoices):
+        NO_SHOW = "NO_SHOW", "Wykonawca nie przyszedł"
+        CANNOT_BE_DONE = "CANNOT_BE_DONE", "Pracy nie dało się wykonać"
 
     offer = models.ForeignKey(
         Offer,
@@ -138,6 +143,14 @@ class Visit(models.Model):
         default="",
         verbose_name="Powód anulowania",
     )
+    # SC-01 (nieobecność wykonawcy) albo SC-02 (pracy nie dało się wykonać)
+    cancel_kind = models.CharField(
+        max_length=20,
+        choices=CancelKind.choices,
+        blank=True,
+        default="",
+        verbose_name="Rodzaj anulowania",
+    )
     # P1: czy praca została wykonana, P2: czy wykonano ją prawidłowo.
     # None = brak odpowiedzi, co nigdy nie oznacza akceptacji.
     p1_answer = models.BooleanField(
@@ -172,6 +185,16 @@ class Visit(models.Model):
     )
     resolution_note = models.TextField(
         blank=True, default="", verbose_name="Uzasadnienie rozstrzygnięcia"
+    )
+    # SC-03: kwota uzgodniona przy pracy wykonanej częściowo
+    agreed_amount = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        default=None,
+        validators=[MinValueValidator(Decimal("0.01"))],
+        verbose_name="Uzgodniona kwota (zł)",
     )
     resolved_at = models.DateTimeField(
         null=True, blank=True, default=None, verbose_name="Rozstrzygnięto"
@@ -282,6 +305,8 @@ class Payment(models.Model):
         PAYOUT = "PAYOUT", "Wypłata dla wykonawcy"
         REFUND = "REFUND", "Zwrot dla zleceniodawcy"
         CASH_COMMISSION = "CASH_COMMISSION", "Prowizja wpłacona przez wykonawcę"
+        COMMISSION_REFUND = "COMMISSION_REFUND", "Zwrot prowizji dla wykonawcy"
+        ADJUSTMENT = "ADJUSTMENT", "Korekta rozliczenia (obniżka ceny)"
 
     offer = models.ForeignKey(
         Offer,

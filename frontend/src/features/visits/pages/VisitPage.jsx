@@ -2,10 +2,12 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import { getErrorMessage } from "../../../shared/api/errors";
 import "../../../shared/components/Form.css";
+import { todayIso } from "../../../shared/utils/date";
 import { formatDate, formatPrice } from "../../../shared/utils/format";
 import { isConsultant } from "../../auth/roles";
 import { useAuth } from "../../auth/useAuth";
 import OffersApi from "../../offers/api/offersApi";
+import { CancelVisitForm } from "../components/CancelVisitForm";
 import { ClientVisitConfirmation } from "../components/ClientVisitConfirmation";
 import { ContractorVisitActions } from "../components/ContractorVisitActions";
 import { PaymentsList } from "../components/PaymentsList";
@@ -20,6 +22,10 @@ const VISIT_STATUS_LABELS = {
 };
 
 function formatAddress(visit) {
+    // Po anulowaniu API ukrywa adres przed wykonawcą (SC-01, SC-02)
+    if (!visit.street && visit.status === "CANCELLED") {
+        return visit.city;
+    }
     // Przy gotówce API ukrywa adres przed wykonawcą do wpłaty prowizji (WU-21)
     if (!visit.street) {
         return `${visit.city} - pełny adres zobaczysz po wpłacie prowizji`;
@@ -33,7 +39,8 @@ function formatAddress(visit) {
 // Po rozpoczęciu wizyty kod nie jest już potrzebny, więc zamiast niego pokazujemy stan
 const VISIT_STATE_MESSAGES = {
     IN_PROGRESS: "Wizyta trwa. Kod został już porównany przy drzwiach.",
-    CANCELLED: "Ta wizyta została anulowana. Kod jest już nieaktualny.",
+    CANCELLED:
+        "Ta wizyta została anulowana, a kod jest już nieaktualny. Zlecenie wróciło do wyboru wykonawcy.",
     COMPLETED: "Ta wizyta została zakończona. Kod nie jest już potrzebny."
 };
 
@@ -58,6 +65,15 @@ function getStateMessage(visit, isContractor) {
     }
     const text = VISIT_STATE_MESSAGES[visit.status];
     return text ? { text } : null;
+}
+
+// SC-02: wykonawca przed wizytą lub w trakcie. SC-01: zleceniodawca/konsultant
+// najwcześniej w dniu wizyty - wcześniej wykonawca jeszcze nie mógł się spóźnić.
+function getCancelKind(visit, isContractor) {
+    if (isContractor) {
+        return ["SCHEDULED", "IN_PROGRESS"].includes(visit.status) ? "CANNOT_BE_DONE" : null;
+    }
+    return visit.status === "SCHEDULED" && visit.scheduled_date <= todayIso() ? "NO_SHOW" : null;
 }
 
 function getBackLink(visit, isContractor, isPhoneConsultant) {
@@ -222,6 +238,8 @@ export function VisitPage() {
             );
         }
 
+        const cancelKind = getCancelKind(visit, isContractor);
+
         return (
             <>
                 {renderCode()}
@@ -239,6 +257,14 @@ export function VisitPage() {
                     <ClientVisitConfirmation visit={visit} onUpdated={handleUpdated} />
                 )}
 
+                {cancelKind && (
+                    <CancelVisitForm
+                        visitId={visit.id}
+                        kind={cancelKind}
+                        onCancelled={handleUpdated}
+                    />
+                )}
+
                 {visit.status === "COMPLETED" && visit.p2_answer === true && (
                     <VisitReviewCard
                         visitId={visit.id}
@@ -254,6 +280,12 @@ export function VisitPage() {
                         <dt>Status</dt>
                         <dd>{VISIT_STATUS_LABELS[visit.status] || visit.status}</dd>
                     </div>
+                    {visit.cancel_reason && (
+                        <div>
+                            <dt>Powód anulowania</dt>
+                            <dd>{visit.cancel_reason}</dd>
+                        </div>
+                    )}
                     <div>
                         <dt>Termin</dt>
                         <dd>{formatDate(visit.scheduled_date)}</dd>

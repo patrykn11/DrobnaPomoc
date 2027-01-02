@@ -982,6 +982,53 @@ class ResolveOrderIssueApiTests(OffersApiTestCase):
         self.order.refresh_from_db()
         self.assertEqual(self.order.status, Order.Status.IN_PROGRESS)
 
+    def complain(self):
+        services.confirm_visit(
+            visit_id=self.visit.id,
+            user=self.client_user,
+            step="P2",
+            answer=False,
+            complaint_description="Wymieniono tylko jeden kran z dwóch",
+        )
+
+    def test_partial_work_settles_agreed_amount(self):
+        self.complain()
+
+        response = self.resolve(
+            {
+                "decision": "PARTIAL",
+                "note": "Jeden kran z dwóch",
+                "agreed_amount": "100",
+            }
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, Order.Status.COMPLETED)
+        payments = self.visit.offer.payments.order_by("pk")
+        # Prowizja raz, od ceny 150 zł; 50 zł różnicy wraca do klienta; wypłata 100 - 15
+        self.assertEqual(
+            [(p.kind, str(p.amount)) for p in payments],
+            [
+                ("CLIENT_HOLD", "150.00"),
+                ("COMMISSION", "15.00"),
+                ("REFUND", "50.00"),
+                ("PAYOUT", "85.00"),
+            ],
+        )
+
+    def test_partial_rejects_amount_not_below_price(self):
+        self.complain()
+
+        response = self.resolve(
+            {"decision": "PARTIAL", "note": "Jeden kran", "agreed_amount": "150"}
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("agreed_amount", response.data)
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, Order.Status.COMPLAINT)
+
     def test_rejects_order_without_issue_and_non_consultant(self):
         payload = {"decision": "CLOSED", "note": "Zamykam"}
 
@@ -1091,3 +1138,91 @@ class CashCommissionTests(OffersApiTestCase):
         self.assertEqual(
             self.post("visit-pay-commission").status_code, status.HTTP_403_FORBIDDEN
         )
+
+
+class CancelVisitApiTests(OffersApiTestCase):
+    """SC-01 i SC-02: anulowana wizyta cofa zlecenie do wyboru wykonawcy."""
+
+    def setUp(self):
+        super().setUp()
+        self.offer = self.make_offer(proposed_date=timezone.localdate())
+        self.other_offer = self.make_offer(contractor=self.other_contractor)
+
+    def accept(self, payment_method):
+        return services.accept_offer(
+            offer_id=self.offer.id,
+            user=self.client_user,
+            payment_method=payment_method,
+        )
+
+    def cancel(self, visit, user, kind):
+        self.client.force_authenticate(user)
+        return self.client.post(
+            reverse("visit-cancel", args=[visit.id]),
+            {"kind": kind, "reason": "Nikt się nie pojawił"},
+        )
+
+    def test_no_show_reopens_order_and_refunds_client(self):
+        visit = self.accept(Order.PaymentMethod.ONLINE)
+
+        response = self.cancel(visit, self.client_user, "NO_SHOW")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["status"], Visit.Status.CANCELLED)
+        self.assertIsNone(response.data["code"])
+        # Historia rozliczeń zostaje widoczna, choć zlecenie nie ma już metody płatności
+        self.assertEqual(response.data["payment_method"], Order.PaymentMethod.ONLINE)
+        self.assertEqual(
+            [row["kind"] for row in response.data["payments"]],
+            ["CLIENT_HOLD", "REFUND"],
+        )
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, Order.Status.AWAITING_OFFERS)
+        self.assertIsNone(self.order.contractor)
+        self.offer.refresh_from_db()
+        self.other_offer.refresh_from_db()
+        self.assertEqual(self.offer.status, Offer.Status.REJECTED)
+        self.assertEqual(self.other_offer.status, Offer.Status.SUBMITTED)
+        # Zleceniodawca od razu wybiera kolejną ofertę, nowa wizyta ma nowy kod
+        new_visit = services.accept_offer(
+            offer_id=self.other_offer.id,
+            user=self.client_user,
+            payment_method=Order.PaymentMethod.CASH,
+        )
+        self.assertEqual(new_visit.status, Visit.Status.SCHEDULED)
+        # Drugie anulowanie nie przywraca oferty wykonawcy, który już nie przyszedł
+        self.cancel(new_visit, self.other_contractor, "CANNOT_BE_DONE")
+        self.offer.refresh_from_db()
+        self.assertEqual(self.offer.status, Offer.Status.REJECTED)
+
+    def test_contractor_cannot_do_job_gets_commission_back(self):
+        visit = self.accept(Order.PaymentMethod.CASH)
+        services.pay_cash_commission(visit_id=visit.id, user=self.contractor)
+
+        response = self.cancel(visit, self.contractor, "CANNOT_BE_DONE")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            [row["kind"] for row in response.data["payments"]],
+            ["CASH_COMMISSION", "COMMISSION_REFUND"],
+        )
+        # Po anulowaniu wykonawca nie widzi już adresu
+        self.assertIsNone(response.data["street"])
+
+    def test_cancel_rejected_for_wrong_role_or_stranger(self):
+        visit = self.accept(Order.PaymentMethod.ONLINE)
+
+        self.assertEqual(
+            self.cancel(visit, self.contractor, "NO_SHOW").status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+        self.assertEqual(
+            self.cancel(visit, self.client_user, "CANNOT_BE_DONE").status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+        self.assertEqual(
+            self.cancel(visit, self.stranger, "CANNOT_BE_DONE").status_code,
+            status.HTTP_404_NOT_FOUND,
+        )
+        visit.refresh_from_db()
+        self.assertEqual(visit.status, Visit.Status.SCHEDULED)

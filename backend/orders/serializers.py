@@ -347,6 +347,9 @@ class ConsultantOrderSerializer(OrderDetailSerializer):
                         "resolution": visit.resolution,
                         "resolution_label": visit.get_resolution_display(),
                         "resolution_note": visit.resolution_note,
+                        "agreed_amount": (
+                            str(visit.agreed_amount) if visit.agreed_amount else None
+                        ),
                         "resolved_at": visit.resolved_at,
                     }
                     for visit in offer.visits.all()

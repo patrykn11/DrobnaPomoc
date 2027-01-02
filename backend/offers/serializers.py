@@ -1,9 +1,11 @@
+from decimal import Decimal
+
 from django.utils import timezone
 from rest_framework import serializers
 
 from orders.models import Order
 
-from .models import Offer, Review, Visit
+from .models import Offer, Payment, Review, Visit
 from .services import cash_commission_due, commission_for
 
 
@@ -116,10 +118,23 @@ class ConfirmVisitSerializer(serializers.Serializer):
     complaint_photo = serializers.ImageField(required=False, allow_null=True)
 
 
+class CancelVisitSerializer(serializers.Serializer):
+    kind = serializers.ChoiceField(choices=Visit.CancelKind.choices)
+    reason = serializers.CharField(max_length=2000)
+
+    def validate_reason(self, value):
+        if not value.strip():
+            raise serializers.ValidationError("Podaj powód anulowania.")
+        return value
+
+
 class ResolveIssueSerializer(serializers.Serializer):
     decision = serializers.ChoiceField(choices=Visit.Resolution.choices)
     note = serializers.CharField(max_length=2000)
     rework_date = serializers.DateField(required=False)
+    agreed_amount = serializers.DecimalField(
+        max_digits=10, decimal_places=2, min_value=Decimal("0.01"), required=False
+    )
 
     def validate_note(self, value):
         if not value.strip():
@@ -139,6 +154,13 @@ class ResolveIssueSerializer(serializers.Serializer):
                 )
         else:
             attrs.pop("rework_date", None)
+        if attrs["decision"] == Visit.Resolution.PARTIAL:
+            if attrs.get("agreed_amount") is None:
+                raise serializers.ValidationError(
+                    {"agreed_amount": "Podaj uzgodnioną kwotę."}
+                )
+        else:
+            attrs.pop("agreed_amount", None)
         return attrs
 
 
@@ -217,9 +239,7 @@ class VisitSerializer(serializers.ModelSerializer):
         source="offer.order.recipient_phone", read_only=True
     )
     review = serializers.SerializerMethodField()
-    payment_method = serializers.CharField(
-        source="offer.order.payment_method", read_only=True
-    )
+    payment_method = serializers.SerializerMethodField()
     payments = serializers.SerializerMethodField()
     commission_amount = serializers.SerializerMethodField()
     commission_due = serializers.SerializerMethodField()
@@ -241,6 +261,8 @@ class VisitSerializer(serializers.ModelSerializer):
             "status",
             "started_at",
             "finished_at",
+            "cancel_kind",
+            "cancel_reason",
             "p1_answer",
             "p1_answered_at",
             "p2_answer",
@@ -262,6 +284,19 @@ class VisitSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = fields
 
+    def get_payment_method(self, visit):
+        offer = visit.offer
+        if offer.status == Offer.Status.ACCEPTED:
+            return offer.order.payment_method
+        # Po anulowaniu (SC-01/SC-02) zlecenie nie ma już metody płatności albo ma
+        # metodę kolejnej oferty - formę płatności tej oferty widać po jej rozliczeniach
+        kinds = {payment.kind for payment in offer.payments.all()}
+        if Payment.Kind.CLIENT_HOLD in kinds:
+            return Order.PaymentMethod.ONLINE
+        if Payment.Kind.CASH_COMMISSION in kinds:
+            return Order.PaymentMethod.CASH
+        return None
+
     def get_payments(self, visit):
         return payment_rows(visit.offer)
 
@@ -269,6 +304,8 @@ class VisitSerializer(serializers.ModelSerializer):
         return str(commission_for(visit.offer.price, rate=visit.offer.commission_rate))
 
     def get_commission_due(self, visit):
+        if visit.status == Visit.Status.CANCELLED:
+            return False
         return cash_commission_due(visit.offer.order, visit.offer)
 
     def to_representation(self, visit):
@@ -280,9 +317,14 @@ class VisitSerializer(serializers.ModelSerializer):
         hide_from_viewer = (
             request is None or request.user.id == visit.offer.contractor_id
         )
-        if data["commission_due"] and hide_from_viewer:
+        # Po anulowaniu (SC-01/SC-02) wykonawca nie potrzebuje już adresu
+        cancelled = visit.status == Visit.Status.CANCELLED
+        if (data["commission_due"] or cancelled) and hide_from_viewer:
             for field in HIDDEN_UNTIL_COMMISSION:
                 data[field] = None
+        if cancelled:
+            # Kod anulowanej wizyty jest nieważny (SC-01)
+            data["code"] = None
         return data
 
     def get_contractor_name(self, visit):

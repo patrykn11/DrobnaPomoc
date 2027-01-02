@@ -204,6 +204,65 @@ def pay_cash_commission(*, visit_id, user):
 
 
 @transaction.atomic
+def cancel_visit(*, visit_id, user, kind, reason):
+    """SC-01 i SC-02: wizyta anulowana, zlecenie wraca do wyboru wykonawcy.
+
+    Kod wizyty traci ważność razem z wizytą, a kolejna wizyta dostanie nowy.
+    Prowizja nie jest naliczana, więc zablokowane lub wpłacone środki wracają.
+    """
+    order, visit = _lock_visit_and_order(visit_id, user)
+    if kind == Visit.CancelKind.NO_SHOW:
+        if not order.is_managed_by(user):
+            raise PermissionDenied(
+                "Nieobecność wykonawcy zgłasza zleceniodawca "
+                "lub konsultant przy zleceniu telefonicznym."
+            )
+        if visit.status != Visit.Status.SCHEDULED:
+            raise ValidationError("Nieobecność można zgłosić tylko przed wizytą.")
+        if visit.scheduled_date > timezone.localdate():
+            raise ValidationError(
+                "Nieobecność można zgłosić najwcześniej w dniu wizyty."
+            )
+    else:
+        _require_contractor(visit, user)
+        if visit.status not in (Visit.Status.SCHEDULED, Visit.Status.IN_PROGRESS):
+            raise ValidationError("Tej wizyty nie można już anulować.")
+    offer = visit.offer
+    if offer.visits.exclude(pk=visit.pk).exists():
+        # Poprawka po reklamacji - prowizja już naliczona, sprawę prowadzi konsultant
+        raise ValidationError("Wizytę poprawkową rozlicza konsultant.")
+
+    visit.status = Visit.Status.CANCELLED
+    visit.cancel_kind = kind
+    visit.cancel_reason = reason.strip()
+    visit.save(update_fields=["status", "cancel_kind", "cancel_reason"])
+
+    if offer.payments.filter(kind=Payment.Kind.CLIENT_HOLD).exists():
+        _record_payment(offer, Payment.Kind.REFUND, offer.price)
+    cash_commission = offer.payments.filter(kind=Payment.Kind.CASH_COMMISSION).first()
+    if cash_commission is not None:
+        _record_payment(offer, Payment.Kind.COMMISSION_REFUND, cash_commission.amount)
+
+    # Ten wykonawca odpada, oferty odrzucone przy akceptacji wracają do wyboru.
+    # Oferty z anulowaną wizytą (wcześniejsze SC-01/SC-02) zostają odrzucone.
+    offer.status = Offer.Status.REJECTED
+    offer.save(update_fields=["status"])
+    Offer.objects.filter(order=order, status=Offer.Status.REJECTED).exclude(
+        visits__status=Visit.Status.CANCELLED
+    ).update(status=Offer.Status.SUBMITTED)
+
+    order.status = (
+        Order.Status.AWAITING_CONTRACTOR
+        if order.channel == Order.Channel.PHONE
+        else Order.Status.AWAITING_OFFERS
+    )
+    order.contractor = None
+    order.payment_method = None
+    order.save(update_fields=["status", "contractor", "payment_method", "updated_at"])
+    return visit
+
+
+@transaction.atomic
 def finish_visit(*, visit_id, user):
     order, visit = _lock_visit_and_order(visit_id, user)
     _require_contractor(visit, user)
@@ -327,11 +386,14 @@ ISSUE_STATUSES = (Order.Status.UNDER_CLARIFICATION, Order.Status.COMPLAINT)
 
 
 @transaction.atomic
-def resolve_order_issue(*, order_id, user, decision, note, rework_date=None):
+def resolve_order_issue(
+    *, order_id, user, decision, note, rework_date=None, agreed_amount=None
+):
     """Konsultant rozpatruje sprawę po P1 = Nie albo P2 = Nie (WU-29, UC-07 2a/3a).
 
     Rozstrzygnięcie zapisujemy na wizycie, której dotyczy zgłoszenie.
-    CLOSED zamyka zlecenie, REWORK tworzy nową wizytę tego samego wykonawcy.
+    CLOSED zamyka zlecenie, REWORK tworzy nową wizytę tego samego wykonawcy,
+    PARTIAL zamyka zlecenie z obniżoną, uzgodnioną kwotą (SC-03).
     """
     # Rolę konsultanta sprawdza widok (IsConsultant)
     # Kolejność blokad jak w _lock_visit_and_order: najpierw zlecenie, potem wizyta
@@ -348,19 +410,51 @@ def resolve_order_issue(*, order_id, user, decision, note, rework_date=None):
     )
     if visit is None or visit.resolution:
         raise ValidationError("Brak wizyty, której dotyczy zgłoszenie.")
+    offer = visit.offer
+    # Stawka zapamiętana na ofercie przy akceptacji - zmiana w panelu admina jej nie rusza
+    commission = commission_for(offer.price, rate=offer.commission_rate)
+    if decision == Visit.Resolution.PARTIAL and not (
+        commission < agreed_amount < offer.price
+    ):
+        raise ValidationError(
+            {
+                "agreed_amount": f"Kwota musi być większa od prowizji ({commission} zł) "
+                f"i mniejsza od ceny oferty ({offer.price} zł)."
+            }
+        )
 
     visit.resolution = decision
     visit.resolution_note = note.strip()
+    visit.agreed_amount = agreed_amount
     visit.resolved_at = timezone.now()
     visit.resolved_by = user
     visit.save(
-        update_fields=["resolution", "resolution_note", "resolved_at", "resolved_by"]
+        update_fields=[
+            "resolution",
+            "resolution_note",
+            "agreed_amount",
+            "resolved_at",
+            "resolved_by",
+        ]
     )
 
     if decision == Visit.Resolution.REWORK:
         # Nowa wizyta dostaje nowy kod (generate_visit_code), dalej zwykłe P1/P2
-        Visit.objects.create(offer=visit.offer, scheduled_date=rework_date)
+        Visit.objects.create(offer=offer, scheduled_date=rework_date)
         order.status = Order.Status.ASSIGNED
+    elif decision == Visit.Resolution.PARTIAL:
+        # Obniżka jako osobna operacja - bez nadpisywania historii rozliczeń.
+        # Prowizja naliczana raz, od ceny oferty (SC-04); przy P1 = Nie jeszcze jej nie ma.
+        reduction = offer.price - agreed_amount
+        if order.payment_method == Order.PaymentMethod.ONLINE:
+            # Różnica z zablokowanych środków wraca do zleceniodawcy
+            _record_payment(offer, Payment.Kind.REFUND, reduction)
+            _settle_online(order, offer, Payment.Kind.COMMISSION)
+            _record_payment(offer, Payment.Kind.PAYOUT, agreed_amount - commission)
+        else:
+            # Gotówka - zleceniodawca płaci wykonawcy mniej, zapisujemy samą korektę
+            _record_payment(offer, Payment.Kind.ADJUSTMENT, reduction)
+        order.status = Order.Status.COMPLETED
     else:
         # Reklamacja (P1 = Tak) zamknięta - wykonawca dostaje wstrzymaną wypłatę.
         # Wyjaśnienie (P1 = Nie) zamknięte - praca niewykonana, środki wracają.
