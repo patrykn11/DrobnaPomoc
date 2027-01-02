@@ -668,11 +668,12 @@ class AdminUsersAndBlockingApiTests(APITestCase):
             self.client.get(reverse("order-list-create")).status_code,
             status.HTTP_403_FORBIDDEN,
         )
+        # Trwające zlecenie (UNDER_CLARIFICATION) nadal blokuje usunięcie konta
         self.assertEqual(
             self.client.delete(
                 reverse("me"), {"password": "haslo123"}, format="json"
             ).status_code,
-            status.HTTP_403_FORBIDDEN,
+            status.HTTP_400_BAD_REQUEST,
         )
         self.client.credentials()
 
@@ -717,3 +718,43 @@ class AdminUsersAndBlockingApiTests(APITestCase):
         self.assertEqual(
             self.client.get(reverse("open-orders")).status_code, status.HTTP_200_OK
         )
+
+    def test_blocking_client_cancels_open_orders_and_allows_account_deletion(self):
+        order = self.make_order("Zlecenie zablokowanego klienta")
+        offer = submit_offer(
+            order_id=order.id,
+            contractor=self.contractor,
+            price=Decimal("100.00"),
+            proposed_date=date(2027, 1, 16),
+        )
+        second_order = self.make_order("Drugie otwarte zlecenie")
+
+        self.client.force_authenticate(self.admin_user)
+        blocked = self.client.post(
+            reverse("admin-user-block", args=[self.client_user.id]),
+            {"reason": "Fałszywe zgłoszenia"},
+            format="json",
+        )
+        self.assertEqual(blocked.status_code, status.HTTP_200_OK)
+
+        order.refresh_from_db()
+        second_order.refresh_from_db()
+        offer.refresh_from_db()
+        self.assertEqual(order.status, Order.Status.CANCELLED)
+        self.assertEqual(second_order.status, Order.Status.CANCELLED)
+        self.assertEqual(offer.status, Offer.Status.REJECTED)
+
+        self.client.force_authenticate(self.contractor)
+        self.assertEqual(self.client.get(reverse("open-orders")).data, [])
+
+        # Zablokowany użytkownik bez aktywnych zleceń może wycofać zgodę RODO i usunąć konto
+        self.client_user.refresh_from_db()
+        self.client.force_authenticate(self.client_user)
+        deleted = self.client.delete(
+            reverse("me"), {"password": "haslo123"}, format="json"
+        )
+        self.assertEqual(deleted.status_code, status.HTTP_204_NO_CONTENT)
+        self.client_user.refresh_from_db()
+        self.assertFalse(self.client_user.is_active)
+        self.assertFalse(self.client_user.is_blocked)
+        self.assertEqual(self.client_user.blocked_reason, "")

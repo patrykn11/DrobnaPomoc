@@ -1,6 +1,10 @@
+import { useState } from "react";
 import { Navigate, Outlet, useLocation } from "react-router";
 import { isAdmin, isConsultant, isContractor } from "../features/auth/roles";
 import { useAuth } from "../features/auth/useAuth";
+import api from "../shared/api/api";
+import { getErrorMessage, getFieldErrors } from "../shared/api/errors";
+import { FormField } from "../shared/components/FormField";
 import "../shared/components/Form.css";
 import { CONSULTANT_PHONE, CONSULTANT_PHONE_HREF } from "../shared/config/contact";
 
@@ -12,7 +16,32 @@ function Loader() {
     );
 }
 
-function BlockedAccountScreen({ user, onLogout }) {
+function BlockedAccountScreen({ user, onLogout, onDeleted }) {
+    const [showDelete, setShowDelete] = useState(false);
+    const [password, setPassword] = useState("");
+    const [errors, setErrors] = useState({});
+    const [formError, setFormError] = useState("");
+    const [deleting, setDeleting] = useState(false);
+
+    async function handleDelete(event) {
+        event.preventDefault();
+        setDeleting(true);
+        setErrors({});
+        setFormError("");
+        try {
+            await api.delete("/accounts/me/", { data: { password } });
+            onDeleted();
+        } catch (err) {
+            const fieldErrors = getFieldErrors(err);
+            setErrors(fieldErrors);
+            if (Object.keys(fieldErrors).length === 0) {
+                setFormError(getErrorMessage(err, "Nie udało się usunąć konta."));
+            }
+        } finally {
+            setDeleting(false);
+        }
+    }
+
     return (
         <main className="blocked-screen">
             <section className="blocked-card" role="alert">
@@ -36,14 +65,46 @@ function BlockedAccountScreen({ user, onLogout }) {
                     <button type="button" className="btn btn--primary" onClick={onLogout}>
                         Wyloguj się
                     </button>
+                    {!showDelete && (
+                        <button
+                            type="button"
+                            className="btn btn--secondary"
+                            onClick={() => setShowDelete(true)}
+                        >
+                            Usuń konto
+                        </button>
+                    )}
                 </div>
+                {showDelete && (
+                    <form onSubmit={handleDelete} noValidate>
+                        {formError && <p className="form-alert">{formError}</p>}
+                        <FormField
+                            id="blocked-delete-password"
+                            label="Podaj hasło, aby usunąć konto"
+                            type="password"
+                            autoComplete="current-password"
+                            value={password}
+                            onChange={(event) => setPassword(event.target.value)}
+                            error={errors.password}
+                        />
+                        <div className="form-actions" style={{ marginTop: "12px" }}>
+                            <button
+                                type="submit"
+                                className="btn btn--primary"
+                                disabled={deleting}
+                            >
+                                {deleting ? "Usuwanie..." : "Potwierdź usunięcie konta"}
+                            </button>
+                        </div>
+                    </form>
+                )}
             </section>
         </main>
     );
 }
 
 export function ProtectedRoute() {
-    const { isAuthenticated, isLoading, user, logout } = useAuth();
+    const { isAuthenticated, isLoading, user, logout, endSession } = useAuth();
     const location = useLocation();
 
     if (isLoading) {
@@ -55,7 +116,13 @@ export function ProtectedRoute() {
     }
 
     if (user?.is_blocked) {
-        return <BlockedAccountScreen user={user} onLogout={logout} />;
+        return (
+            <BlockedAccountScreen
+                user={user}
+                onLogout={logout}
+                onDeleted={endSession}
+            />
+        );
     }
 
     return <Outlet />;

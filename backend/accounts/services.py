@@ -42,6 +42,10 @@ def delete_account(*, user):
     user.first_name = "Usunięty"
     user.last_name = "użytkownik"
     user.phone_number = ""
+    user.is_blocked = False
+    user.blocked_reason = ""
+    user.blocked_at = None
+    user.blocked_by = None
     user.is_active = False
     user.set_unusable_password()
     user.save()
@@ -91,6 +95,21 @@ def block_user(*, target_user_id, actor, reason):
     Offer.objects.filter(contractor=target_user, status=Offer.Status.SUBMITTED).update(
         status=Offer.Status.WITHDRAWN
     )
+
+    client_open_orders = list(
+        Order.objects.select_for_update().filter(
+            created_by=target_user,
+            channel=Order.Channel.WEB,
+            status__in=Order.OFFERABLE_STATUSES,
+        )
+    )
+    if client_open_orders:
+        Offer.objects.filter(
+            order__in=client_open_orders, status=Offer.Status.SUBMITTED
+        ).update(status=Offer.Status.REJECTED)
+        for order in client_open_orders:
+            order.status = Order.Status.CANCELLED
+            order.save(update_fields=["status", "updated_at"])
 
     assigned_orders = list(
         Order.objects.select_for_update().filter(

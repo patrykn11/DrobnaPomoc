@@ -10,7 +10,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 
 from . import services
 from .models import ContractorProfile, PlatformSettings, User
-from .permissions import IsAdmin, IsContractor, IsNotBlocked
+from .permissions import IsAdmin, IsContractor
 from .serializers import (
     AdminUserRolesSerializer,
     AdminUserSerializer,
@@ -27,12 +27,9 @@ from .serializers import (
 
 
 class UserProfileView(APIView):
-    # Zablokowany użytkownik może pobrać swój profil (powód blokady - UC-09),
-    # ale nie może usunąć konta ani wykonywać innych akcji.
-    def get_permissions(self):
-        if self.request.method == "GET":
-            return [IsAuthenticated()]
-        return [IsAuthenticated(), IsNotBlocked()]
+    # Zablokowany użytkownik może pobrać powód blokady (UC-09)
+    # oraz wycofać zgodę RODO i usunąć konto (WU-03, o ile nie ma trwających zleceń).
+    permission_classes = [IsAuthenticated]
 
     def get(self, request):
         user = request.user
