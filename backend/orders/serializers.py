@@ -6,7 +6,7 @@ from offers.models import Offer, Review, Visit
 from offers.serializers import ORDER_HIDDEN_UNTIL_COMMISSION, payment_rows
 from offers.services import cash_commission_due
 
-from .models import ContactAttempt, Order, ServiceCategory
+from .models import ContactAttempt, Order, SavedRecipient, ServiceCategory
 
 
 class ServiceCategorySerializer(serializers.ModelSerializer):
@@ -358,3 +358,27 @@ class ConsultantOrderSerializer(OrderDetailSerializer):
             }
             for offer in order.offers.all()
         ]
+
+
+class SavedRecipientSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = SavedRecipient
+        fields = [
+            "id",
+            "name",
+            "phone",
+            "street",
+            "building_number",
+            "apartment_number",
+            "postal_code",
+            "city",
+        ]
+        read_only_fields = ["id"]
+        # Ten sam odbiorca zapisany drugi raz aktualizuje adres (widok), nie daje 400
+        validators = []
+
+    def validate_name(self, value):
+        cleaned = value.strip()
+        if not cleaned:
+            raise serializers.ValidationError("Podaj imię i nazwisko odbiorcy.")
+        return cleaned

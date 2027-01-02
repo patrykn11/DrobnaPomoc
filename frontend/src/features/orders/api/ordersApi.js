@@ -45,6 +45,20 @@ const OrdersApi = {
         return response.data;
     },
 
+    getRecipients: async () => {
+        const response = await api.get("/recipients/");
+        return response.data;
+    },
+
+    saveRecipient: async (payload) => {
+        const response = await api.post("/recipients/", payload);
+        return response.data;
+    },
+
+    deleteRecipient: async (recipientId) => {
+        await api.delete(`/recipients/${recipientId}/`);
+    },
+
     acceptOffer: async (offerId, paymentMethod) => {
         const response = await api.post(`/offers/${offerId}/accept/`, {
             payment_method: paymentMethod

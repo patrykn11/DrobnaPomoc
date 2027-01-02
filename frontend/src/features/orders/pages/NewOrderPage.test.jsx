@@ -45,7 +45,10 @@ function fillOrder() {
 
 describe("NewOrderPage", () => {
     beforeEach(() => {
-        api.get.mockResolvedValue({ data: CATEGORIES });
+        // Strona pobiera kategorie i zapisanych odbiorców (WU-16)
+        api.get.mockImplementation((url) =>
+            Promise.resolve({ data: url === "/recipients/" ? [] : CATEGORIES })
+        );
     });
 
     afterEach(() => {
@@ -154,6 +157,52 @@ describe("NewOrderPage", () => {
             recipient_name: "Anna Nowak",
             recipient_phone: "500 600 700",
             recipient_consent: true
+        });
+    });
+
+    it("wypełnia dane zapisanego odbiorcy i zapisuje go po wysłaniu zlecenia", async () => {
+        const saved = {
+            id: 3,
+            name: "Maria Nowak",
+            phone: "600100200",
+            street: "Puławska",
+            building_number: "15",
+            apartment_number: "",
+            postal_code: "02-515",
+            city: "Warszawa"
+        };
+        api.get.mockImplementation((url) =>
+            Promise.resolve({ data: url === "/recipients/" ? [saved] : CATEGORIES })
+        );
+        api.post.mockResolvedValueOnce({ data: { id: 14 } });
+        // Zapis odbiorcy, który nigdy nie kończy się - potwierdzenie zlecenia i tak widać
+        api.post.mockReturnValueOnce(new Promise(() => {}));
+        await renderPage("/orders/new?forSomeone=1");
+
+        await screen.findByLabelText(/Zapisany odbiorca/);
+        fireEvent.click(screen.getByLabelText(/Odbiorca zgodził się/i));
+        fill(/Zapisany odbiorca/, "3");
+        expect(screen.getByLabelText("Imię i nazwisko odbiorcy")).toHaveValue("Maria Nowak");
+        expect(screen.getByLabelText("Ulica")).toHaveValue("Puławska");
+        // Zgoda dotyczy konkretnej osoby - po wyborze odbiorcy trzeba ją potwierdzić od nowa
+        expect(screen.getByLabelText(/Odbiorca zgodził się/i)).not.toBeChecked();
+        fill("Kategoria usługi", "1");
+        fill("Opis", "Zakupy na tydzień");
+        fill("Termin", "2099-12-10");
+        fireEvent.click(screen.getByLabelText(/Odbiorca zgodził się/i));
+        fireEvent.click(screen.getByLabelText(/Zapisz dane odbiorcy/i));
+        click("Dalej: podsumowanie");
+        click("Wyślij zlecenie");
+
+        await screen.findByRole("heading", { name: "Zlecenie wysłane" });
+        expect(api.post).toHaveBeenLastCalledWith("/recipients/", {
+            name: "Maria Nowak",
+            phone: "600100200",
+            street: "Puławska",
+            building_number: "15",
+            apartment_number: "",
+            postal_code: "02-515",
+            city: "Warszawa"
         });
     });
 
@@ -304,9 +353,7 @@ describe("NewOrderPage", () => {
     });
 
     it("pozwala ponowić pobieranie kategorii", async () => {
-        api.get.mockReset();
         api.get.mockRejectedValueOnce(new Error("Network Error"));
-        api.get.mockResolvedValueOnce({ data: CATEGORIES });
         render(
             <MemoryRouter>
                 <NewOrderPage />

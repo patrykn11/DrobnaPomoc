@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import api from "../../../shared/api/api";
 import { getErrorMessage, getFieldErrors } from "../../../shared/api/errors";
 import { FormField } from "../../../shared/components/FormField";
 import "../../../shared/components/Form.css";
 import { useAuth } from "../../auth/useAuth";
+import OrdersApi from "../../orders/api/ordersApi";
 import "./AccountPage.css";
 
 /** Wspólna obsługa wysyłki formularza: błędy pól, ogólny błąd, komunikat sukcesu. */
@@ -171,6 +172,64 @@ function ChangePasswordForm() {
     );
 }
 
+/** Odbiorcy zapisani przy zleceniach dla bliskich (WU-16). */
+function SavedRecipientsSection() {
+    const [recipients, setRecipients] = useState(null);
+    const [error, setError] = useState("");
+
+    useEffect(() => {
+        let active = true;
+        OrdersApi.getRecipients()
+            .then((data) => active && setRecipients(data))
+            .catch(
+                (err) =>
+                    active &&
+                    setError(getErrorMessage(err, "Nie udało się pobrać zapisanych odbiorców."))
+            );
+        return () => {
+            active = false;
+        };
+    }, []);
+
+    async function handleDelete(recipient) {
+        setError("");
+        try {
+            await OrdersApi.deleteRecipient(recipient.id);
+            setRecipients((current) => current.filter((item) => item.id !== recipient.id));
+        } catch (err) {
+            setError(getErrorMessage(err, "Nie udało się usunąć odbiorcy."));
+        }
+    }
+
+    // Bez zapisanych odbiorców sekcja tylko by przeszkadzała
+    if (!error && !recipients?.length) return null;
+
+    return (
+        <section className="account-section">
+            <h2>Zapisani odbiorcy</h2>
+            <Messages formError={error} />
+            <ul className="account-recipients">
+                {(recipients || []).map((recipient) => (
+                    <li key={recipient.id}>
+                        <span>
+                            {recipient.name}, tel. {recipient.phone}, {recipient.street}{" "}
+                            {recipient.building_number}, {recipient.city}
+                        </span>
+                        <button
+                            type="button"
+                            className="btn btn--secondary"
+                            aria-label={`Usuń odbiorcę ${recipient.name}`}
+                            onClick={() => handleDelete(recipient)}
+                        >
+                            Usuń
+                        </button>
+                    </li>
+                ))}
+            </ul>
+        </section>
+    );
+}
+
 function DeleteAccountForm({ onDeleted }) {
     const [password, setPassword] = useState("");
     const { errors, formError, saving, submit } = useSubmit();
@@ -213,7 +272,7 @@ function DeleteAccountForm({ onDeleted }) {
     );
 }
 
-/** Moje konto: dane, hasło i usunięcie konta (WF-02, WU-03). */
+/** Moje konto: dane, hasło, zapisani odbiorcy i usunięcie konta (WF-02, WU-03, WU-16). */
 export function AccountPage() {
     const { user, refreshUser, endSession } = useAuth();
 
@@ -222,6 +281,7 @@ export function AccountPage() {
             <h1>Moje konto</h1>
             <PersonalDataForm user={user} onSaved={refreshUser} />
             <ChangePasswordForm />
+            <SavedRecipientsSection />
             <DeleteAccountForm onDeleted={endSession} />
         </section>
     );

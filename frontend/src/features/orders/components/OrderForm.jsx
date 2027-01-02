@@ -4,7 +4,15 @@ import { formatPriceRange } from "../../../shared/utils/format";
 import { TIME_OF_DAY_OPTIONS } from "../constants/orderStatus";
 import { formatPostalCode } from "../orderForm";
 
-export function OrderForm({ values, errors, categories, onChange, onSubmit }) {
+export function OrderForm({
+    values,
+    errors,
+    categories,
+    recipients = [],
+    onChange,
+    onSelectRecipient,
+    onSubmit
+}) {
     const selectedCategory = categories.find(
         (category) => String(category.id) === String(values.category)
     );
@@ -47,6 +55,25 @@ export function OrderForm({ values, errors, categories, onChange, onSubmit }) {
 
                 {values.forSomeone && (
                     <>
+                        {recipients.length > 0 && (
+                            <FormField
+                                as="select"
+                                id="order-saved_recipient"
+                                label="Zapisany odbiorca"
+                                hint="Wypełni dane odbiorcy i adres. Zgodę potwierdź za każdym razem."
+                                optional
+                                value=""
+                                onChange={(event) => onSelectRecipient(event.target.value)}
+                            >
+                                <option value="">Wybierz zapisanego odbiorcę</option>
+                                {recipients.map((recipient) => (
+                                    <option key={recipient.id} value={recipient.id}>
+                                        {recipient.name}, {recipient.city}
+                                    </option>
+                                ))}
+                            </FormField>
+                        )}
+
                         <div className="order-form__row">
                             <FormField
                                 label="Imię i nazwisko odbiorcy"
@@ -88,6 +115,17 @@ export function OrderForm({ values, errors, categories, onChange, onSubmit }) {
                                 </p>
                             )}
                         </div>
+
+                        <label className="order-form__consent">
+                            <input
+                                type="checkbox"
+                                checked={values.save_recipient}
+                                onChange={(event) =>
+                                    onChange("save_recipient", event.target.checked)
+                                }
+                            />
+                            Zapisz dane odbiorcy i adres na przyszłość.
+                        </label>
                     </>
                 )}
             </fieldset>

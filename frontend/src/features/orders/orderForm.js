@@ -5,6 +5,8 @@ export const EMPTY_ORDER = {
     recipient_name: "",
     recipient_phone: "",
     recipient_consent: false,
+    // Zapis odbiorcy idzie osobnym żądaniem po wysłaniu zlecenia (WU-16)
+    save_recipient: false,
     category: "",
     description: "",
     photo: null,
@@ -91,6 +93,33 @@ export function validateOrder(values) {
     }
 
     return errors;
+}
+
+// Pola zlecenia, które trafiają do zapisanego odbiorcy (bez zgody - ta jest przy każdym zleceniu)
+const RECIPIENT_ADDRESS_FIELDS = [
+    "street",
+    "building_number",
+    "apartment_number",
+    "postal_code",
+    "city"
+];
+
+export function recipientToOrderValues(recipient) {
+    return {
+        recipient_name: recipient.name,
+        recipient_phone: recipient.phone,
+        ...Object.fromEntries(RECIPIENT_ADDRESS_FIELDS.map((field) => [field, recipient[field]]))
+    };
+}
+
+export function buildRecipientPayload(values) {
+    return {
+        name: values.recipient_name.trim(),
+        phone: values.recipient_phone.replace(/[\s-]/g, ""),
+        ...Object.fromEntries(
+            RECIPIENT_ADDRESS_FIELDS.map((field) => [field, values[field].trim()])
+        )
+    };
 }
 
 export function buildOrderPayload(values) {

@@ -5,7 +5,7 @@ import { useAuth } from "../../auth/useAuth";
 import { AccountPage } from "./AccountPage";
 
 vi.mock("../../../shared/api/api", () => ({
-    default: { patch: vi.fn(), post: vi.fn(), delete: vi.fn() }
+    default: { get: vi.fn(), patch: vi.fn(), post: vi.fn(), delete: vi.fn() }
 }));
 vi.mock("../../auth/useAuth", () => ({ useAuth: vi.fn() }));
 
@@ -22,7 +22,8 @@ afterEach(() => {
     vi.resetAllMocks();
 });
 
-function renderPage() {
+function renderPage(recipients = []) {
+    api.get.mockResolvedValue({ data: recipients });
     const auth = { user: USER, refreshUser: vi.fn(), endSession: vi.fn() };
     useAuth.mockReturnValue(auth);
     render(<AccountPage />);
@@ -64,4 +65,24 @@ it("deletes the account with password and shows API errors", async () => {
     fireEvent.click(screen.getByRole("button", { name: "Usuń konto" }));
     await waitFor(() => expect(auth.endSession).toHaveBeenCalled());
     expect(api.delete).toHaveBeenCalledWith("/accounts/me/", { data: { password: "haslo123" } });
+});
+
+it("lists saved recipients and deletes one", async () => {
+    api.delete.mockResolvedValue({});
+    renderPage([
+        {
+            id: 3,
+            name: "Maria Nowak",
+            phone: "600100200",
+            street: "Puławska",
+            building_number: "15",
+            city: "Warszawa"
+        }
+    ]);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Usuń odbiorcę Maria Nowak" }));
+
+    await waitFor(() => expect(screen.queryByText(/Maria Nowak/)).toBeNull());
+    expect(api.get).toHaveBeenCalledWith("/recipients/");
+    expect(api.delete).toHaveBeenCalledWith("/recipients/3/");
 });
