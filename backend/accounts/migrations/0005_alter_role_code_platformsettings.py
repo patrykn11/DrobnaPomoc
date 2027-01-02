@@ -46,7 +46,7 @@ class Migration(migrations.Migration):
                         default=Decimal("0.1000"),
                         max_digits=5,
                         validators=[
-                            django.core.validators.MinValueValidator(Decimal("0.0000")),
+                            django.core.validators.MinValueValidator(Decimal("0.0001")),
                             django.core.validators.MaxValueValidator(Decimal("0.9900")),
                         ],
                         verbose_name="Stawka prowizji",
@@ -67,7 +67,7 @@ class Migration(migrations.Migration):
                     ),
                     models.CheckConstraint(
                         condition=models.Q(
-                            ("commission_rate__gte", 0),
+                            ("commission_rate__gte", Decimal("0.0001")),
                             ("commission_rate__lte", Decimal("0.9900")),
                         ),
                         name="platform_settings_commission_rate_range",

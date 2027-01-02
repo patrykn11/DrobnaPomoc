@@ -57,9 +57,9 @@ function CommissionSection({ initialPercent }) {
             <FormField
                 id="commission-percent"
                 label="Prowizja platformy (%)"
-                hint="Procent ceny oferty potrącany wykonawcy przy rozliczeniu (0–99%)."
+                hint="Procent ceny oferty potrącany wykonawcy przy rozliczeniu (0,01–99%)."
                 type="number"
-                min="0"
+                min="0.01"
                 max="99"
                 step="0.01"
                 value={percent}

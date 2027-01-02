@@ -202,6 +202,27 @@ describe("App", () => {
         expect(
             await screen.findByRole("heading", { name: /Witaj/ })
         ).toBeInTheDocument();
+
+        cleanup();
+        api.get.mockImplementation((url) => {
+            if (url === "/accounts/me/") {
+                return Promise.resolve({
+                    data: { id: 9, username: "admin", roles: ["client", "admin"] }
+                });
+            }
+            if (url === "/admin/settings/") {
+                return Promise.resolve({ data: { commission_percent: "10.00" } });
+            }
+            return Promise.resolve({ data: [] });
+        });
+
+        renderAt(["/admin"]);
+        expect(
+            await screen.findByRole("heading", { name: "Panel administratora" })
+        ).toBeInTheDocument();
+        expect(
+            screen.getByRole("link", { name: "Panel administratora" })
+        ).toBeInTheDocument();
     });
 
     it("pokazuje zablokowanemu użytkownikowi powód blokady i numer do konsultanta bez menu", async () => {

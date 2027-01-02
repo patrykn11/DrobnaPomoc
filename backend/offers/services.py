@@ -12,10 +12,12 @@ from orders.models import Order
 from .models import Offer, Payment, Review, Visit
 
 
-def commission_for(price):
+def commission_for(price, rate=None):
     """Prowizja platformy jest zawarta w cenie oferty i potrącana wykonawcy."""
-    rate = PlatformSettings.get_commission_rate()
-    return (price * rate).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    if rate is None:
+        rate = PlatformSettings.get_commission_rate()
+    amount = (price * rate).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    return max(Decimal("0.01"), amount)
 
 
 def _record_payment(offer, kind, amount):
@@ -27,7 +29,7 @@ def _settle_online(order, offer, kind):
     """Symulacja płatności online: blokada, prowizja po P1, wypłata po P2 (WF-13)."""
     if order.payment_method != Order.PaymentMethod.ONLINE:
         return
-    commission = commission_for(offer.price)
+    commission = commission_for(offer.price, rate=offer.commission_rate)
     amounts = {
         Payment.Kind.CLIENT_HOLD: offer.price,
         Payment.Kind.COMMISSION: commission,
@@ -116,7 +118,8 @@ def accept_offer(*, offer_id, user, payment_method):
     try:
         with transaction.atomic():
             offer.status = Offer.Status.ACCEPTED
-            offer.save(update_fields=["status"])
+            offer.commission_rate = PlatformSettings.get_commission_rate()
+            offer.save(update_fields=["status", "commission_rate"])
     except IntegrityError as error:
         # Wyścig - pilnuje unique_accepted_offer_per_order
         raise ValidationError("Zlecenie ma już zaakceptowaną ofertę.") from error
@@ -193,7 +196,9 @@ def pay_cash_commission(*, visit_id, user):
         raise ValidationError("Prowizja została już wpłacona.")
 
     _record_payment(
-        visit.offer, Payment.Kind.CASH_COMMISSION, commission_for(visit.offer.price)
+        visit.offer,
+        Payment.Kind.CASH_COMMISSION,
+        commission_for(visit.offer.price, rate=visit.offer.commission_rate),
     )
     return visit
 

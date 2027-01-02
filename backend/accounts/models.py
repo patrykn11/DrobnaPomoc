@@ -108,7 +108,7 @@ class PlatformSettings(models.Model):
         decimal_places=4,
         default=Decimal("0.1000"),
         validators=[
-            MinValueValidator(Decimal("0.0000")),
+            MinValueValidator(Decimal("0.0001")),
             MaxValueValidator(Decimal("0.9900")),
         ],
         verbose_name="Stawka prowizji",
@@ -125,7 +125,7 @@ class PlatformSettings(models.Model):
             ),
             models.CheckConstraint(
                 condition=models.Q(
-                    commission_rate__gte=0,
+                    commission_rate__gte=Decimal("0.0001"),
                     commission_rate__lte=Decimal("0.9900"),
                 ),
                 name="platform_settings_commission_rate_range",
