@@ -100,7 +100,8 @@ export function NewOrderPage() {
         const recipient = recipients.find((item) => String(item.id) === recipientId);
         if (!recipient) return;
         const filled = recipientToOrderValues(recipient);
-        setValues((current) => ({ ...current, ...filled }));
+        // Zgoda dotyczy konkretnej osoby - po zmianie odbiorcy trzeba ją potwierdzić od nowa
+        setValues((current) => ({ ...current, ...filled, recipient_consent: false }));
         setErrors((current) => ({
             ...current,
             ...Object.fromEntries(Object.keys(filled).map((field) => [field, undefined]))
@@ -140,10 +141,12 @@ export function NewOrderPage() {
         try {
             await OrdersApi.createOrder(buildOrderPayload(values));
             setRecipientNotice("");
-            if (values.forSomeone && values.save_recipient) {
-                await saveRecipient();
-            }
+            // Najpierw potwierdzenie zlecenia - wolny zapis odbiorcy nie może sugerować,
+            // że zlecenie nie poszło (i skłaniać do wysłania go drugi raz)
             goTo("sent");
+            if (values.forSomeone && values.save_recipient) {
+                saveRecipient();
+            }
         } catch (error) {
             const fieldErrors = getFieldErrors(error);
 

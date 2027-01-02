@@ -462,16 +462,17 @@ class SavedRecipientApiTests(OrdersApiTestCase):
         url = reverse("saved-recipient-list")
 
         created = self.client.post(url, self.payload(), format="json")
-        # Ten sam odbiorca drugi raz - nowy adres zamiast duplikatu
-        updated = self.client.post(
-            url, self.payload(street="Marszałkowska"), format="json"
-        )
+        # Ten sam odbiorca drugi raz - nowy adres (bez lokalu) zamiast duplikatu
+        new_address = self.payload(street="Marszałkowska")
+        del new_address["apartment_number"]
+        updated = self.client.post(url, new_address, format="json")
 
         self.assertEqual(created.status_code, status.HTTP_201_CREATED)
         self.assertEqual(updated.status_code, status.HTTP_200_OK)
         listed = self.client.get(url).data
         self.assertEqual(len(listed), 1)
         self.assertEqual(listed[0]["street"], "Marszałkowska")
+        self.assertEqual(listed[0]["apartment_number"], "")
 
     def test_cannot_delete_foreign_recipient_and_account_deletion_removes_them(self):
         foreign = SavedRecipient.objects.create(owner=self.other_user, **self.payload())

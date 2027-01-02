@@ -175,14 +175,16 @@ describe("NewOrderPage", () => {
             Promise.resolve({ data: url === "/recipients/" ? [saved] : CATEGORIES })
         );
         api.post.mockResolvedValueOnce({ data: { id: 14 } });
-        api.post.mockResolvedValueOnce({ data: saved });
+        // Zapis odbiorcy, który nigdy nie kończy się - potwierdzenie zlecenia i tak widać
+        api.post.mockReturnValueOnce(new Promise(() => {}));
         await renderPage("/orders/new?forSomeone=1");
 
         await screen.findByLabelText(/Zapisany odbiorca/);
+        fireEvent.click(screen.getByLabelText(/Odbiorca zgodził się/i));
         fill(/Zapisany odbiorca/, "3");
         expect(screen.getByLabelText("Imię i nazwisko odbiorcy")).toHaveValue("Maria Nowak");
         expect(screen.getByLabelText("Ulica")).toHaveValue("Puławska");
-        // Zgoda nie jest zapamiętywana - trzeba ją potwierdzić przy każdym zleceniu
+        // Zgoda dotyczy konkretnej osoby - po wyborze odbiorcy trzeba ją potwierdzić od nowa
         expect(screen.getByLabelText(/Odbiorca zgodził się/i)).not.toBeChecked();
         fill("Kategoria usługi", "1");
         fill("Opis", "Zakupy na tydzień");

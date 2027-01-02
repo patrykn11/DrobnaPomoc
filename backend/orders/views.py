@@ -251,7 +251,8 @@ class SavedRecipientListCreateView(APIView):
     def post(self, request):
         serializer = SavedRecipientSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        data = serializer.validated_data
+        # Brak numeru lokalu = brak lokalu; nie zostawiamy numeru z poprzedniego adresu
+        data = {"apartment_number": "", **serializer.validated_data}
         # Ten sam odbiorca (imię + telefon) - aktualizujemy adres zamiast duplikatu
         recipient, created = SavedRecipient.objects.update_or_create(
             owner=request.user,
