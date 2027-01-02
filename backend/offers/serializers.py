@@ -5,7 +5,7 @@ from rest_framework import serializers
 
 from orders.models import Order
 
-from .models import Offer, Review, Visit
+from .models import Offer, Payment, Review, Visit
 from .services import cash_commission_due, commission_for
 
 
@@ -239,9 +239,7 @@ class VisitSerializer(serializers.ModelSerializer):
         source="offer.order.recipient_phone", read_only=True
     )
     review = serializers.SerializerMethodField()
-    payment_method = serializers.CharField(
-        source="offer.order.payment_method", read_only=True
-    )
+    payment_method = serializers.SerializerMethodField()
     payments = serializers.SerializerMethodField()
     commission_amount = serializers.SerializerMethodField()
     commission_due = serializers.SerializerMethodField()
@@ -286,13 +284,28 @@ class VisitSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = fields
 
+    def get_payment_method(self, visit):
+        offer = visit.offer
+        if offer.status == Offer.Status.ACCEPTED:
+            return offer.order.payment_method
+        # Po anulowaniu (SC-01/SC-02) zlecenie nie ma już metody płatności albo ma
+        # metodę kolejnej oferty - formę płatności tej oferty widać po jej rozliczeniach
+        kinds = {payment.kind for payment in offer.payments.all()}
+        if Payment.Kind.CLIENT_HOLD in kinds:
+            return Order.PaymentMethod.ONLINE
+        if Payment.Kind.CASH_COMMISSION in kinds:
+            return Order.PaymentMethod.CASH
+        return None
+
     def get_payments(self, visit):
         return payment_rows(visit.offer)
 
     def get_commission_amount(self, visit):
-        return str(commission_for(visit.offer.price))
+        return str(commission_for(visit.offer.price, rate=visit.offer.commission_rate))
 
     def get_commission_due(self, visit):
+        if visit.status == Visit.Status.CANCELLED:
+            return False
         return cash_commission_due(visit.offer.order, visit.offer)
 
     def to_representation(self, visit):

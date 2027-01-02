@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, Outlet, useLocation } from "react-router";
-import { isConsultant, isContractor } from "../features/auth/roles";
+import { isAdmin, isConsultant, isContractor } from "../features/auth/roles";
 import { useAuth } from "../features/auth/useAuth";
 import { Brand } from "../shared/components/Brand";
 import { Icon } from "../shared/components/Icons";
@@ -70,6 +70,9 @@ export function AppLayout({ children }) {
                   { icon: "phone", label: "Brak odpowiedzi", to: "/consultant/no-response" },
                   { icon: "list", label: "Weryfikacja zgłoszeń", to: "/consultant/verification" }
               ]
+            : []),
+        ...(isAdmin(user)
+            ? [{ icon: "list", label: "Panel administratora", to: "/admin" }]
             : [])
     ];
 

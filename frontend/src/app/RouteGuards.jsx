@@ -1,5 +1,5 @@
 import { Navigate, Outlet, useLocation } from "react-router";
-import { isConsultant, isContractor } from "../features/auth/roles";
+import { isAdmin, isConsultant, isContractor } from "../features/auth/roles";
 import { useAuth } from "../features/auth/useAuth";
 
 function Loader() {
@@ -59,6 +59,17 @@ export function ConsultantRoute() {
     const { user } = useAuth();
 
     if (!isConsultant(user)) {
+        return <Navigate to="/" replace />;
+    }
+
+    return <Outlet />;
+}
+
+// Używać wewnątrz ProtectedRoute - dostęp tylko dla administratorów.
+export function AdminRoute() {
+    const { user } = useAuth();
+
+    if (!isAdmin(user)) {
         return <Navigate to="/" replace />;
     }
 

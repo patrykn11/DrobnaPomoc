@@ -1,4 +1,5 @@
 from datetime import date
+from decimal import Decimal
 
 from django.contrib import admin
 from django.contrib.auth import get_user_model
@@ -11,6 +12,15 @@ from rest_framework.test import APITestCase
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken
 from rest_framework_simplejwt.tokens import RefreshToken
 
+from offers.models import Payment
+from offers.services import (
+    accept_offer,
+    commission_for,
+    confirm_visit,
+    finish_visit,
+    start_visit,
+    submit_offer,
+)
 from orders.models import Order, ServiceCategory
 
 from .models import ContractorProfile, Role
@@ -390,3 +400,132 @@ class DeleteAccountApiTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.user.refresh_from_db()
         self.assertTrue(self.user.is_active)
+
+
+class AdminSettingsAndCategoriesApiTests(APITestCase):
+    def setUp(self):
+        user_model = get_user_model()
+        self.regular_user = user_model.objects.create_user(
+            username="klient", email="klient@example.com", password="haslo123"
+        )
+        self.admin_user = user_model.objects.create_user(
+            username="admin", email="admin@example.com", password="haslo123"
+        )
+        self.admin_user.roles.add(Role.objects.get_or_create(code=Role.Code.ADMIN)[0])
+
+    def test_requires_admin_role(self):
+        self.client.force_authenticate(self.regular_user)
+        self.assertEqual(
+            self.client.get(reverse("admin-settings")).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+        self.assertEqual(
+            self.client.get(reverse("admin-category-list")).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+    def test_admin_updates_commission_rate_used_in_settlements(self):
+        contractor = get_user_model().objects.create_user(
+            username="wykonawca", email="wyk@example.com", password="haslo123"
+        )
+        contractor.roles.add(Role.objects.get_or_create(code=Role.Code.CONTRACTOR)[0])
+        category = ServiceCategory.objects.get(name="Hydraulika")
+        first_order = Order.objects.create(
+            created_by=self.regular_user,
+            category=category,
+            description="Pierwsze zlecenie",
+            requested_date=date(2027, 1, 15),
+            street="Puławska",
+            building_number="15",
+            postal_code="02-515",
+            city="Warszawa",
+        )
+        first_offer = submit_offer(
+            order_id=first_order.id,
+            contractor=contractor,
+            price=Decimal("200.00"),
+            proposed_date=date(2027, 1, 16),
+        )
+        visit = accept_offer(
+            offer_id=first_offer.id,
+            user=self.regular_user,
+            payment_method=Order.PaymentMethod.ONLINE,
+        )
+
+        self.client.force_authenticate(self.admin_user)
+        self.assertEqual(
+            self.client.get(reverse("admin-settings")).data,
+            {"commission_percent": "10.00"},
+        )
+        for invalid in ("0.00", "120.00"):
+            self.assertEqual(
+                self.client.patch(
+                    reverse("admin-settings"),
+                    {"commission_percent": invalid},
+                    format="json",
+                ).status_code,
+                status.HTTP_400_BAD_REQUEST,
+            )
+
+        response = self.client.patch(
+            reverse("admin-settings"), {"commission_percent": "15.00"}, format="json"
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data, {"commission_percent": "15.00"})
+        self.assertEqual(commission_for(Decimal("200.00")), Decimal("30.00"))
+
+        # Już zaakceptowana oferta rozlicza się po stawce z chwili akceptacji (10%)
+        start_visit(visit_id=visit.id, user=contractor)
+        finish_visit(visit_id=visit.id, user=contractor)
+        confirm_visit(visit_id=visit.id, user=self.regular_user, step="P1", answer=True)
+        confirm_visit(visit_id=visit.id, user=self.regular_user, step="P2", answer=True)
+        payments = dict(first_offer.payments.values_list("kind", "amount"))
+        self.assertEqual(payments[Payment.Kind.COMMISSION], Decimal("20.00"))
+        self.assertEqual(payments[Payment.Kind.PAYOUT], Decimal("180.00"))
+
+    def test_admin_manages_categories_and_price_ranges(self):
+        self.client.force_authenticate(self.admin_user)
+        created = self.client.post(
+            reverse("admin-category-list"),
+            {
+                "name": "Opieka nad zwierzętami",
+                "min_price": "40.00",
+                "max_price": "120.00",
+            },
+            format="json",
+        )
+        self.assertEqual(created.status_code, status.HTTP_201_CREATED)
+        category_id = created.data["id"]
+
+        duplicate = self.client.post(
+            reverse("admin-category-list"),
+            {"name": "opieka nad zwierzętami"},
+            format="json",
+        )
+        self.assertEqual(duplicate.status_code, status.HTTP_400_BAD_REQUEST)
+
+        invalid_range = self.client.patch(
+            reverse("admin-category-detail", args=[category_id]),
+            {"min_price": "200.00", "max_price": "100.00"},
+            format="json",
+        )
+        self.assertEqual(invalid_range.status_code, status.HTTP_400_BAD_REQUEST)
+
+        updated = self.client.patch(
+            reverse("admin-category-detail", args=[category_id]),
+            {"min_price": "50.00", "is_active": False},
+            format="json",
+        )
+        self.assertEqual(updated.status_code, status.HTTP_200_OK)
+        self.assertEqual(updated.data["min_price"], "50.00")
+        self.assertFalse(updated.data["is_active"])
+
+        active_ids = [
+            item["id"]
+            for item in self.client.get(reverse("service-category-list")).data
+        ]
+        self.assertNotIn(category_id, active_ids)
+        admin_ids = [
+            item["id"] for item in self.client.get(reverse("admin-category-list")).data
+        ]
+        self.assertIn(category_id, admin_ids)

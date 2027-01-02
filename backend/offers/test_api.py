@@ -1006,13 +1006,13 @@ class ResolveOrderIssueApiTests(OffersApiTestCase):
         self.order.refresh_from_db()
         self.assertEqual(self.order.status, Order.Status.COMPLETED)
         payments = self.visit.offer.payments.order_by("pk")
-        # Prowizja raz, od ceny 150 zł; obniżka 50 zł osobno; wypłata 100 - 15
+        # Prowizja raz, od ceny 150 zł; 50 zł różnicy wraca do klienta; wypłata 100 - 15
         self.assertEqual(
             [(p.kind, str(p.amount)) for p in payments],
             [
                 ("CLIENT_HOLD", "150.00"),
                 ("COMMISSION", "15.00"),
-                ("ADJUSTMENT", "50.00"),
+                ("REFUND", "50.00"),
                 ("PAYOUT", "85.00"),
             ],
         )
@@ -1170,6 +1170,8 @@ class CancelVisitApiTests(OffersApiTestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data["status"], Visit.Status.CANCELLED)
         self.assertIsNone(response.data["code"])
+        # Historia rozliczeń zostaje widoczna, choć zlecenie nie ma już metody płatności
+        self.assertEqual(response.data["payment_method"], Order.PaymentMethod.ONLINE)
         self.assertEqual(
             [row["kind"] for row in response.data["payments"]],
             ["CLIENT_HOLD", "REFUND"],
@@ -1188,6 +1190,10 @@ class CancelVisitApiTests(OffersApiTestCase):
             payment_method=Order.PaymentMethod.CASH,
         )
         self.assertEqual(new_visit.status, Visit.Status.SCHEDULED)
+        # Drugie anulowanie nie przywraca oferty wykonawcy, który już nie przyszedł
+        self.cancel(new_visit, self.other_contractor, "CANNOT_BE_DONE")
+        self.offer.refresh_from_db()
+        self.assertEqual(self.offer.status, Offer.Status.REJECTED)
 
     def test_contractor_cannot_do_job_gets_commission_back(self):
         visit = self.accept(Order.PaymentMethod.CASH)
