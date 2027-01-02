@@ -266,7 +266,7 @@ class VisitSerializer(serializers.ModelSerializer):
         return payment_rows(visit.offer)
 
     def get_commission_amount(self, visit):
-        return str(commission_for(visit.offer.price))
+        return str(commission_for(visit.offer.price, rate=visit.offer.commission_rate))
 
     def get_commission_due(self, visit):
         return cash_commission_due(visit.offer.order, visit.offer)

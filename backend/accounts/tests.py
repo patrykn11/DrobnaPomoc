@@ -12,7 +12,15 @@ from rest_framework.test import APITestCase
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken
 from rest_framework_simplejwt.tokens import RefreshToken
 
-from offers.services import commission_for
+from offers.models import Payment
+from offers.services import (
+    accept_offer,
+    commission_for,
+    confirm_visit,
+    finish_visit,
+    start_visit,
+    submit_offer,
+)
 from orders.models import Order, ServiceCategory
 
 from .models import ContractorProfile, Role
@@ -417,11 +425,47 @@ class AdminSettingsAndCategoriesApiTests(APITestCase):
         )
 
     def test_admin_updates_commission_rate_used_in_settlements(self):
+        contractor = get_user_model().objects.create_user(
+            username="wykonawca", email="wyk@example.com", password="haslo123"
+        )
+        contractor.roles.add(Role.objects.get_or_create(code=Role.Code.CONTRACTOR)[0])
+        category = ServiceCategory.objects.get(name="Hydraulika")
+        first_order = Order.objects.create(
+            created_by=self.regular_user,
+            category=category,
+            description="Pierwsze zlecenie",
+            requested_date=date(2027, 1, 15),
+            street="Puławska",
+            building_number="15",
+            postal_code="02-515",
+            city="Warszawa",
+        )
+        first_offer = submit_offer(
+            order_id=first_order.id,
+            contractor=contractor,
+            price=Decimal("200.00"),
+            proposed_date=date(2027, 1, 16),
+        )
+        visit = accept_offer(
+            offer_id=first_offer.id,
+            user=self.regular_user,
+            payment_method=Order.PaymentMethod.ONLINE,
+        )
+
         self.client.force_authenticate(self.admin_user)
         self.assertEqual(
             self.client.get(reverse("admin-settings")).data,
             {"commission_percent": "10.00"},
         )
+        for invalid in ("0.00", "120.00"):
+            self.assertEqual(
+                self.client.patch(
+                    reverse("admin-settings"),
+                    {"commission_percent": invalid},
+                    format="json",
+                ).status_code,
+                status.HTTP_400_BAD_REQUEST,
+            )
 
         response = self.client.patch(
             reverse("admin-settings"), {"commission_percent": "15.00"}, format="json"
@@ -430,10 +474,14 @@ class AdminSettingsAndCategoriesApiTests(APITestCase):
         self.assertEqual(response.data, {"commission_percent": "15.00"})
         self.assertEqual(commission_for(Decimal("200.00")), Decimal("30.00"))
 
-        bad = self.client.patch(
-            reverse("admin-settings"), {"commission_percent": "120.00"}, format="json"
-        )
-        self.assertEqual(bad.status_code, status.HTTP_400_BAD_REQUEST)
+        # Już zaakceptowana oferta rozlicza się po stawce z chwili akceptacji (10%)
+        start_visit(visit_id=visit.id, user=contractor)
+        finish_visit(visit_id=visit.id, user=contractor)
+        confirm_visit(visit_id=visit.id, user=self.regular_user, step="P1", answer=True)
+        confirm_visit(visit_id=visit.id, user=self.regular_user, step="P2", answer=True)
+        payments = dict(first_offer.payments.values_list("kind", "amount"))
+        self.assertEqual(payments[Payment.Kind.COMMISSION], Decimal("20.00"))
+        self.assertEqual(payments[Payment.Kind.PAYOUT], Decimal("180.00"))
 
     def test_admin_manages_categories_and_price_ranges(self):
         self.client.force_authenticate(self.admin_user)
